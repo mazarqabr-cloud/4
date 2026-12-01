@@ -1,0 +1,22 @@
+{
+  "name": "random-video-chat",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Scalable, secure, multiplatform random video chat platform (web-first).",
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "dev:web": "npm run dev --workspace @chat/web",
+    "dev:api": "npm run start:dev --workspace @chat/api",
+    "build:web": "npm run build --workspace @chat/web",
+    "build:api": "npm run build --workspace @chat/api",
+    "build": "npm run build:web && npm run build:api",
+    "test:api": "npm run test --workspace @chat/api",
+    "lint": "npm run lint --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

@@ -1,0 +1,42 @@
+# CI for the random-video-chat monorepo.
+# Runs on GitHub Actions (no dependency on the Polydev mobile sandbox).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          # NOTE: no package-lock.json committed yet, so npm cache is not
+          # enabled until a lockfile is generated and committed.
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund --fetch-retries=3
+
+      - name: Typecheck (web)
+        run: npm run typecheck --workspace @chat/web
+
+      - name: Typecheck (api)
+        run: npx tsc --noEmit -p apps/api/tsconfig.json
+
+      - name: Build web
+        run: npm run build:web
+
+      - name: Build api
+        run: npm run build:api
+
+      - name: Test api
+        env:
+          CI: "1"
+        run: npm run test:api
