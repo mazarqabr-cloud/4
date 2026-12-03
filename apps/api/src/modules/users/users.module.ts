@@ -1,8 +1,15 @@
 import { Module } from "@nestjs/common";
+import { TypeOrmModule } from "@nestjs/typeorm";
+import { User } from "./entities/user.entity";
+import { UserCredential } from "./entities/user-credential.entity";
+import { OAuthAccount } from "./entities/oauth-account.entity";
+import { UsersService } from "./users.service";
+import { UsersController } from "./users.controller";
 
-/**
- * Users module — skeleton.
- * Phase 2+ will add profile CRUD, avatar handling, and account settings.
- */
-@Module({})
+@Module({
+  imports: [TypeOrmModule.forFeature([User, UserCredential, OAuthAccount])],
+  controllers: [UsersController],
+  providers: [UsersService],
+  exports: [UsersService],
+})
 export class UsersModule {}
