@@ -15,7 +15,12 @@ body {
   padding: 0;
   background: var(--bg);
   color: var(--fg);
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Tahoma, sans-serif;
+}
+
+/* RTL languages (fa, ar, ...) get a font stack with good Persian/Arabic glyphs. */
+[dir="rtl"] body {
+  font-family: Vazirmatn, Tahoma, "Segoe UI", system-ui, sans-serif;
 }
 
 .shell {
@@ -31,4 +36,5 @@ body {
   color: var(--muted);
   max-width: 34ch;
   line-height: 1.5;
+  margin-inline: auto;
 }
