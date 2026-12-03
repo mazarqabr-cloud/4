@@ -4,6 +4,33 @@
 
 ---
 
+## [Stage 3.1] — Audit fixes + database & auth foundation
+
+### Fixed
+- `.gitignore` contained unresolved git merge-conflict markers (`<<<<<<<` / `=======` / `>>>>>>>`), which made it partly ineffective. Resolved into one clean file; `tmp/` and `*.zip` are now ignored.
+- `tmp/` (zip scripts + review packages) was committed to the repo. Removed.
+- App booted with an empty or placeholder `JWT_SECRET`. Added env validation (`src/config/env.validation.ts`): missing, short (<32) or placeholder secrets now stop startup.
+- `.env.example` files shipped fake-looking values (`devkey`, `devsecret`, `change-me...`). Replaced with empty values + instructions.
+- `apps/api/src/database` was missing (flagged in MANIFEST.txt). Added `data-source.ts` + first migration.
+- No route protection existed. Added global `JwtAuthGuard` (everything protected unless `@Public()`) + `RolesGuard` (RBAC).
+- No rate limiting. Added `@nestjs/throttler` (100/min global, 5/min on login/register).
+- No security headers. Added `helmet` on the API and security headers in `next.config.ts`.
+- CSRF policy from the design doc was not implemented. Added `CsrfOriginMiddleware` (Origin, then Referer, reject if both missing).
+- PWA had a manifest but no service worker. Added `public/sw.js` (never caches API/media/cross-origin), registration component and offline page.
+- `<html lang="en" dir="ltr">` was hardcoded. Now derived from locale, with RTL support for fa/ar.
+- Next.js `15.1.6` / React `19.0.0` pinned to old versions affected by published security advisories. Moved to patched release lines (`next ^15.5.9`, `react ^19.1.4`).
+- API `typecheck` script was missing (CI called tsc directly). Added.
+
+### Added
+- Entities: `User`, `UserCredential`, `OAuthAccount`, `RefreshTokenFamily`, `RefreshToken`.
+- Migration `1764700000000-CreateUserSystem` (6 tables incl. `purge_audit`, all constraints from STAGE_3_1_1_FINAL_DESIGN.md + `role` column for RBAC).
+- Auth endpoints: `POST /auth/register`, `/auth/login`, `/auth/refresh` (rotation with User → Family → Token lock order and family-wide reuse detection), `/auth/logout`; `GET /users/me`.
+- Password hashing with Node's built-in scrypt (no native build step, works on Alpine/proot arm64).
+- Unit tests: password hashing, env validation, username normalisation, token hashing.
+- CI: PostgreSQL 16 service, migrations up → down → up reversibility check.
+
+---
+
 ## [Phase 2 — Stage 1.2] — CI workflow (GitHub Actions)
 
 ### Added
@@ -37,45 +64,15 @@
 ## [Phase 1.2] — Key-management & recording-composition resolution
 
 ### Changed
-- `SECURITY.md` — rewrote §5.1 as a **per-platform KEK strategy** (Android/iOS PWA via passphrase-derived PBKDF2; future Android/iOS native wrappers via Keystore/Keychain), with explicit restart recovery, browser-data-clear/reinstall behavior, user-controlled encrypted backup, rotation, and an honest "recovery not guaranteed without backup" statement.
-- `ARCHITECTURE.md` — rewrote §6.1 with the exact composition pipeline (Web Audio API audio mix, canvas video composition, single MediaRecorder), sync/missing-track/reconnect/interruption handling, and added §6.6 independent verification before archive entry; §6.2 now references SECURITY.md §5.1.
+- `SECURITY.md` — rewrote §5.1 as a **per-platform KEK strategy**, with explicit restart recovery, browser-data-clear/reinstall behavior, user-controlled encrypted backup, rotation, and an honest "recovery not guaranteed without backup" statement.
+- `ARCHITECTURE.md` — rewrote §6.1 with the exact composition pipeline and added §6.6 independent verification before archive entry.
 
 ## [Phase 1.1] — Architecture review revision
 
 ### Changed
-- `ARCHITECTURE.md` — added full recording spec (§6.1–6.5: lifecycle, both-participant capture of local+remote streams, AES-GCM key management, storage/rolling archive, failure/incomplete/quota handling, recovery); added §11 Location & matchmaking filters, §12 Reporting workflow, §13 Moderation & AI admin assistant, §14 Browser capability verification & test matrix; added pending decisions 7–9.
-- `SECURITY.md` — added §5.1 encryption key lifecycle and §5b reporting/evidence security.
-- `DATA_RETENTION.md` — expanded §1 with configurable rolling archive, deletion trigger, eligibility rules, and §1.1 failure/quota handling.
-- `MODERATION_POLICY.md` — expanded §2 reporting workflow (offender ID, metadata, anti-abuse), clarified §3 AI review, added §6 AI administrative assistant.
-- `PLATFORM_COMPATIBILITY.md` — added §4 verification status and §4a device/browser test matrix.
-- `DECISIONS.md` — added D13 (encryption key management), D14 (capability test matrix), updated D12 (configurable archive), added pending approvals 7–8.
-- `LOCALIZATION.md` — added §4.1 completeness/consistency note (fa, ky, RTL, detection, extensibility).
-- `TASKS.md` — recorded the review revision; current work = awaiting approval.
-- `PROJECT_MASTER.md` — updated the Recording requirement row (both-participant capture, key management, configurable archive, failure handling).
+- Full recording spec, AES-GCM key lifecycle, rolling archive, report workflow, location/matching filters, moderation + AI admin assistant, browser capability test matrix (ARCHITECTURE.md, SECURITY.md, DATA_RETENTION.md, MODERATION_POLICY.md, PLATFORM_COMPATIBILITY.md, DECISIONS.md, LOCALIZATION.md, TASKS.md, PROJECT_MASTER.md).
 
 ## [Phase 1] — Planning & Documentation (initial)
 
 ### Added
-- `PROJECT_MASTER.md` — product vision, scope, functional requirements, user flows, platform requirements, core decisions.
-- `ARCHITECTURE.md` — system architecture, technology stack, module boundaries, data flows, infrastructure, scaling, web-first strategy, iOS recording reality.
-- `DECISIONS.md` — decisions, alternatives considered, pending approvals.
-- `DEVELOPMENT_RULES.md` — coding standards, testing, security, git rules.
-- `TASKS.md` — completed/current/pending work + roadmap.
-- `API_CONTRACTS.md` — versioned API contract conventions.
-- `LOCALIZATION.md` — i18n architecture + supported languages.
-- `SECURITY.md` — security design.
-- `DATA_RETENTION.md` — retention policies.
-- `MODERATION_POLICY.md` — violation categories + punishment ladder.
-- `DEPLOYMENT.md` — hosting, free tiers, upgrade paths.
-- `TESTING.md` — testing strategy.
-- `PLATFORM_COMPATIBILITY.md` — browser/PWA/native capability matrix.
-- `PWA_ARCHITECTURE.md` — PWA design.
-- `AGENTS.md` — project notes for future sessions.
-
-### Environment findings (recorded)
-- Alpine Linux in proot, `android_arm64`, root user.
-- Node v22; npm with `--no-audit --no-fund`.
-- Shell: busybox `ash`, non-interactive only.
-- Network bind must be `127.0.0.1`.
-- Terminal was **not initialized** during phase-1 inspection (transient); network `read_url` blocked by security policy.
-- Project root `/workspace`; no app code yet.
+- PROJECT_MASTER.md, ARCHITECTURE.md, DECISIONS.md, DEVELOPMENT_RULES.md, TASKS.md, API_CONTRACTS.md, LOCALIZATION.md, SECURITY.md, DATA_RETENTION.md, MODERATION_POLICY.md, DEPLOYMENT.md, TESTING.md, PLATFORM_COMPATIBILITY.md, PWA_ARCHITECTURE.md, AGENTS.md.
