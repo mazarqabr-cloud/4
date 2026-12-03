@@ -10,6 +10,28 @@ on:
 jobs:
   ci:
     runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: chat
+          POSTGRES_PASSWORD: chat
+          POSTGRES_DB: chat
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U chat -d chat"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://chat:chat@127.0.0.1:5432/chat
+      # CI-only throwaway secret (not a real credential).
+      JWT_SECRET: ci-only-not-secret-0123456789abcdefghijklmnopqrstuvwxyz
+      NODE_ENV: test
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -18,8 +40,7 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          # NOTE: no package-lock.json committed yet, so npm cache is not
-          # enabled until a lockfile is generated and committed.
+          # Enable `cache: npm` once package-lock.json is committed.
 
       - name: Install dependencies
         run: npm install --no-audit --no-fund --fetch-retries=3
@@ -28,7 +49,7 @@ jobs:
         run: npm run typecheck --workspace @chat/web
 
       - name: Typecheck (api)
-        run: npx tsc --noEmit -p apps/api/tsconfig.json
+        run: npm run typecheck --workspace @chat/api
 
       - name: Build web
         run: npm run build:web
@@ -36,7 +57,15 @@ jobs:
       - name: Build api
         run: npm run build:api
 
-      - name: Test api
+      - name: Unit tests (api)
         env:
           CI: "1"
         run: npm run test:api
+
+      - name: Migrations up (api)
+        run: npm run migration:run --workspace @chat/api
+
+      - name: Migrations down + up again (reversibility check)
+        run: |
+          npm run migration:revert --workspace @chat/api
+          npm run migration:run --workspace @chat/api
