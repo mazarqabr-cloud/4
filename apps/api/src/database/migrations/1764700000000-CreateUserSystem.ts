@@ -6,16 +6,17 @@ import { MigrationInterface, QueryRunner } from "typeorm";
  * Tables: user, user_credential, oauth_account, refresh_token_family,
  * refresh_token, purge_audit.
  *
- * Matches docs/database/STAGE_3_1_1_FINAL_DESIGN.md. The composite
- * self-reference for `replaced_by_token_id` was simplified to a single-column
- * FK with ON DELETE SET NULL so the migration is valid on PostgreSQL 13+.
+ * Matches docs/database/STAGE_3_1_1_FINAL_DESIGN.md. gen_random_uuid() is
+ * built into PostgreSQL 13+, so no extension is required (managed hosts
+ * often forbid CREATE EXTENSION). The composite self-reference for
+ * `replaced_by_token_id` is a single-column FK with ON DELETE SET NULL;
+ * family/user consistency is already enforced by uq_refresh_token_id_family_user
+ * and the service-level checks during rotation.
  */
 export class CreateUserSystem1764700000000 implements MigrationInterface {
   name = "CreateUserSystem1764700000000";
 
   public async up(queryRunner: QueryRunner): Promise<void> {
-    await queryRunner.query(`CREATE EXTENSION IF NOT EXISTS "pgcrypto"`);
-
     await queryRunner.query(`
       CREATE TABLE "user" (
         "id" uuid NOT NULL DEFAULT gen_random_uuid(),
