@@ -1,1 +1,2396 @@
+FINAL COMPREHENSIVE REPOSITORY AUDIT
 
+Project: Random Video Chat
+Repository: mazarqabr-cloud/4
+Canonical Branch: fix/audit-issues
+Audited Branch Commit: b7b935582c6ef2ce75592d9d8633feaef88ab2b2
+Audit Date: 2026-12-04
+Audit Type: Comprehensive Static Repository Audit
+Mode: READ-ONLY
+
+============================================================
+
+1. AUDIT SCOPE
+   ============================================================
+
+The canonical audit baseline is fix/audit-issues.
+
+The main branch was inspected only for comparison. It was not used as the canonical source of truth.
+
+The audit covered:
+
+- Repository structure and tracked source inventory.
+- Root configuration and npm workspace setup.
+- Frontend source code.
+- Backend source code.
+- Authentication and authorization.
+- Password hashing.
+- JWT and refresh-token lifecycle.
+- Database entities and migrations.
+- Database design documentation.
+- CSRF and CORS configuration.
+- Environment validation.
+- PWA and service-worker implementation.
+- Internationalization requirements.
+- API contracts.
+- Product architecture and module completeness.
+- Data-retention and account-deletion design.
+- Security documentation.
+- CI workflow and available GitHub Actions results.
+- Automated test inventory and coverage gaps.
+- Development and deployment documentation.
+
+READ-ONLY GUARANTEE:
+
+- No repository files were modified.
+- No dependencies were installed.
+- No commits or pushes were made.
+- No branch was merged or reset.
+- No GitHub workflow was triggered manually.
+- No application configuration was changed.
+
+LIMITATIONS:
+
+This is a comprehensive static code and repository audit.
+
+The following activities were not executed:
+
+- Local npm installation.
+- Local web/API build.
+- Local unit tests.
+- PostgreSQL integration tests.
+- Redis integration tests.
+- Browser-based E2E tests.
+- LiveKit/video-call tests.
+- Runtime penetration testing.
+- Production deployment testing.
+- External dependency vulnerability scanning.
+
+The committed review ZIP artifact was not unpacked as part of this source-tree inspection.
+
+Findings are classified as:
+
+CONFIRMED:
+Directly established by inspected code, configuration, or repository contents.
+
+POTENTIAL:
+A credible technical risk identified through code inspection but not reproduced at runtime.
+
+CONDITIONAL:
+A problem that occurs only under a particular deployment topology or configuration.
+
+PRODUCT GAP:
+A required product capability that has not been implemented.
+
+============================================================
+2. REPOSITORY BASELINE
+
+Repository:
+mazarqabr-cloud/4
+
+Canonical branch:
+fix/audit-issues
+
+Canonical commit:
+b7b935582c6ef2ce75592d9d8633feaef88ab2b2
+
+Comparison branch:
+main
+
+Main commit:
+b404b459a21933f6837e64e4bb28199d57c57323
+
+The audit branch is the correct baseline for this review.
+
+The repository contains:
+
+- Next.js frontend workspace.
+- NestJS backend workspace.
+- PostgreSQL/TypeORM database foundation.
+- Authentication implementation.
+- Initial user management.
+- Refresh-token entities and migration.
+- Security middleware and guards.
+- PWA foundation.
+- CI workflow.
+- Product and architecture documentation.
+
+The backend contains implemented authentication code, but several domain modules remain empty skeletons.
+
+The project must be classified as an early implementation foundation, not a completed application.
+
+============================================================
+3. EXECUTIVE ASSESSMENT
+
+Overall project state:
+
+BACKEND FOUNDATION:
+Partially implemented.
+
+AUTHENTICATION:
+Implemented at a basic functional level, but requires additional security hardening and integration testing.
+
+DATABASE:
+Initial user/auth schema and migration implemented, but not all documented integrity constraints are present.
+
+FRONTEND:
+Skeleton only.
+
+INTERNATIONALIZATION:
+Not implemented beyond basic direction helpers and a default locale.
+
+LOCATION:
+Not implemented. The frontend security policy currently blocks browser geolocation.
+
+MATCHMAKING:
+Not implemented.
+
+VIDEO CALLS:
+Not implemented.
+
+RECORDING:
+Design only.
+
+ENCRYPTION AND BACKUP:
+Design only.
+
+REPORTING:
+Design only.
+
+MODERATION:
+Design only.
+
+ADMINISTRATION:
+Design only.
+
+AI GATEWAY:
+Design only.
+
+PWA:
+Basic service-worker and manifest foundation implemented, but the documented PWA functionality is not fully implemented.
+
+TESTING:
+Initial unit tests exist. Important authentication, integration, E2E, and frontend tests are missing.
+
+CI:
+A workflow exists, but the canonical audit branch has no verified CI run.
+
+PRODUCTION READINESS:
+NOT READY.
+
+No critical remote exploit was demonstrated during this static review. However, several security and reliability issues require correction before production use.
+
+============================================================
+4. SECURITY FINDINGS
+
+---
+
+SEC-01 — REFERER PREFIX VALIDATION CAN ACCEPT UNTRUSTED ORIGINS
+
+Severity: MEDIUM
+Status: CONFIRMED
+
+File:
+apps/api/src/common/middleware/csrf-origin.middleware.ts
+
+Evidence:
+
+The Origin header is compared using exact matching.
+
+The Referer fallback uses:
+
+referer.startsWith(a)
+
+This is not a safe origin comparison.
+
+Example:
+
+Allowed:
+https://allowed.example
+
+Potentially accepted malicious Referer:
+https://allowed.example.evil.test/path
+
+Impact:
+
+When the Referer fallback is used, an attacker-controlled origin may pass the intended origin validation.
+
+Required fix:
+
+- Parse Referer using the standard URL API.
+- Compare the parsed origin exactly.
+- Validate scheme, hostname, and effective port.
+- Reject malformed values.
+- Do not use startsWith or substring matching for origin security.
+
+Acceptance criteria:
+
+- Exact allowed origins pass.
+- Prefix-confusion domains fail.
+- Unapproved subdomains fail.
+- Malformed URLs fail.
+- Automated CSRF regression tests exist.
+
+---
+
+SEC-02 — REFRESH AND LOGOUT HAVE INCONSISTENT DATABASE LOCK ORDER
+
+Severity: MEDIUM
+Status: POTENTIAL DEADLOCK CONFIRMED BY CODE STRUCTURE
+
+File:
+apps/api/src/modules/auth/auth.service.ts
+
+The refresh flow follows:
+
+User -> Family -> Token
+
+The logout flow updates:
+
+Token -> Family
+
+This violates the documented global lock order.
+
+Potential deadlock:
+
+Transaction A:
+
+- Locks User.
+- Locks Family.
+- Attempts to update Token.
+
+Transaction B:
+
+- Updates Token.
+- Attempts to update Family.
+
+PostgreSQL can detect a deadlock and abort one transaction.
+
+The problem has not been reproduced in a live PostgreSQL test.
+
+Required fix:
+
+- Use one global lock order.
+- Make logout follow the same ordering as rotation.
+- Lock records deterministically.
+- Add concurrent PostgreSQL tests.
+- Handle deadlock and transaction errors safely.
+
+Acceptance criteria:
+
+- Refresh and logout use the same lock ordering.
+- Concurrent requests do not produce unexpected deadlocks.
+- Token family state remains consistent.
+
+---
+
+SEC-03 — SCRYPT HASH PARSER DOES NOT ENFORCE SAFE PARAMETER BOUNDS
+
+Severity: MEDIUM
+Status: CONFIRMED
+
+File:
+apps/api/src/common/password.service.ts
+
+The verify method reads N, r, and p from the stored password hash.
+
+It checks that they are finite numbers but does not enforce sufficient safe bounds.
+
+It also does not strictly validate:
+
+- Salt length.
+- Derived-key length.
+- Canonical Base64 encoding.
+- Valid parameter combinations.
+- Maximum computational cost.
+
+The derived-key length is taken directly from the stored hash.
+
+Impact:
+
+Malformed or unexpectedly modified stored hash data could trigger excessive resource consumption or runtime errors.
+
+This does not independently establish a remotely exploitable vulnerability.
+
+Required fix:
+
+- Enforce explicit safe ranges for N, r, and p.
+- Require an approved power-of-two N.
+- Validate salt length.
+- Require the expected derived-key length.
+- Validate Base64 encoding strictly.
+- Reject invalid parameter combinations before invoking scrypt.
+- Ensure malformed records cannot crash authentication handlers.
+
+Acceptance criteria:
+
+- All invalid hashes are rejected safely.
+- Excessive memory and CPU requirements are prevented.
+- Existing valid hashes remain verifiable.
+- Regression tests cover malformed and extreme inputs.
+
+Additional note:
+
+The code describes scrypt as FIPS-adjacent. This wording should be removed or supported by a precise standards statement. It must not imply that scrypt is FIPS-approved.
+
+---
+
+SEC-04 — DATABASE DOES NOT FULLY ENFORCE TOKEN REPLACEMENT OWNERSHIP
+
+Severity: MEDIUM
+Status: CONFIRMED
+
+File:
+apps/api/src/database/migrations/1764700000000-CreateUserSystem.ts
+
+The database design document defines a composite self-reference for:
+
+replaced_by_token_id + family_id + user_id
+
+The migration instead defines a single-column foreign key:
+
+replaced_by_token_id -> refresh_token.id
+
+The migration itself explicitly documents this deviation.
+
+Impact:
+
+The database does not independently guarantee that a replacement token belongs to the same user and family.
+
+The application service checks these relationships during normal rotation, but the database should enforce the invariant too.
+
+Required fix:
+
+Implement the composite foreign-key design documented in:
+
+docs/database/STAGE_3_1_1_FINAL_DESIGN.md
+
+Acceptance criteria:
+
+- Cross-user replacement references are rejected.
+- Cross-family replacement references are rejected.
+- Normal token rotation works.
+- Migration rollback works.
+
+---
+
+SEC-05 — JWT AUTHORIZATION DOES NOT RECHECK CURRENT USER STATUS OR ROLE
+
+Severity: MEDIUM
+Status: CONFIRMED DESIGN GAP
+
+Files:
+
+apps/api/src/common/guards/jwt-auth.guard.ts
+apps/api/src/common/guards/roles.guard.ts
+apps/api/src/modules/auth/auth.service.ts
+
+The JWT guard verifies the token and trusts the role embedded in its payload.
+
+It does not query the current user record.
+
+Consequences:
+
+- A suspended user may continue using an already-issued access token.
+- A banned user may continue accessing protected endpoints until token expiration.
+- An administrator whose role is revoked may retain administrator access until the old JWT expires.
+
+The current access-token default is 15 minutes.
+
+Impact:
+
+Account suspension, banning, and role changes are not necessarily effective immediately.
+
+Required fix:
+
+Choose and document an explicit revocation strategy.
+
+Possible approaches:
+
+- Short-lived access tokens plus database-backed status verification.
+- A token-version/session-version field.
+- A distributed session or revocation mechanism.
+- Another reliable immediate authorization invalidation design.
+
+Acceptance criteria:
+
+- Suspended users cannot continue protected operations beyond the explicitly approved revocation window.
+- Demoted administrators lose privileged access within the approved window.
+- Tests cover role changes and account suspension after token issuance.
+
+---
+
+SEC-06 — TIMING DIFFERENCE MAY ALLOW USERNAME ENUMERATION
+
+Severity: LOW to MEDIUM
+Status: POTENTIAL
+
+Files:
+
+apps/api/src/modules/auth/auth.service.ts
+apps/api/src/modules/users/users.service.ts
+
+The login service returns the same error for unknown usernames and incorrect passwords.
+
+This is good.
+
+However:
+
+- Existing username: password verification performs scrypt.
+- Unknown username: password verification is skipped.
+
+The response time can therefore differ significantly.
+
+Impact:
+
+An attacker may use repeated timing measurements to infer whether a username exists.
+
+Required fix:
+
+- Perform a dummy password-hash verification when the username does not exist.
+- Keep error messages identical.
+- Add rate limiting and monitoring.
+- Test the behavior under realistic timing conditions.
+
+Acceptance criteria:
+
+Unknown and incorrect-password paths should have sufficiently similar processing behavior.
+
+---
+
+SEC-07 — CONCURRENT REGISTRATION CAN LEAK DATABASE UNIQUE-VIOLATION ERRORS
+
+Severity: MEDIUM
+Status: POTENTIAL, REQUIRES RUNTIME TEST
+
+File:
+apps/api/src/modules/users/users.service.ts
+
+The service checks whether a username already exists before starting the creation transaction.
+
+Two simultaneous registration requests can both pass the initial check.
+
+The database unique index prevents duplicate usernames, which is correct.
+
+However, the service does not visibly translate the resulting unique-constraint error into a controlled ConflictException.
+
+Impact:
+
+One registration request may return an unexpected internal server error instead of a proper username conflict response.
+
+Required fix:
+
+- Catch the relevant PostgreSQL unique-constraint violation.
+- Map it to HTTP 409.
+- Do not expose raw database errors.
+- Add a concurrent registration test.
+
+Acceptance criteria:
+
+Concurrent duplicate registration never creates duplicate users and returns a controlled conflict response.
+
+---
+
+SEC-08 — CROSS-SITE REFRESH COOKIE MAY NOT WORK WITH SEPARATE FRONTEND/BACKEND SITES
+
+Severity: MEDIUM
+Status: CONDITIONAL
+
+File:
+apps/api/src/modules/auth/auth.controller.ts
+
+The refresh cookie uses:
+
+SameSite=Lax
+
+CORS is configured to support credentials.
+
+The deployment documentation proposes independently hosted frontend and backend services.
+
+If the frontend and API are deployed on different registrable sites, SameSite=Lax cookies generally will not be sent with cross-site fetch requests.
+
+Impact:
+
+Login may succeed, but refresh-token requests may fail in the production browser environment.
+
+Required fix:
+
+First finalize the domain topology.
+
+Possible approaches:
+
+- Use frontend and API subdomains under the same registrable domain.
+- Use a same-site reverse proxy.
+- If cross-site cookies are required, use SameSite=None; Secure and retain strong CSRF protection.
+
+Acceptance criteria:
+
+- Test login and refresh on the actual production domain topology.
+- Verify cookies in real browsers.
+- Verify CORS credentials and CSRF behavior together.
+
+---
+
+SEC-09 — ACCOUNT LOGOUT DOES NOT IMMEDIATELY INVALIDATE EXISTING ACCESS JWT
+
+Severity: LOW to MEDIUM
+Status: CONFIRMED BEHAVIOR
+
+Files:
+
+apps/api/src/modules/auth/auth.service.ts
+apps/api/src/common/guards/jwt-auth.guard.ts
+
+Logout revokes the refresh-token family.
+
+Existing access JWTs are not individually revoked or checked against a session version.
+
+They may remain valid until expiration.
+
+Impact:
+
+A stolen access token may remain usable for the remaining access-token lifetime after logout.
+
+Required fix:
+
+Document whether the accepted security model permits this window.
+
+If immediate invalidation is required, implement a token-version, session-version, or revocation mechanism.
+
+Acceptance criteria:
+
+Logout behavior and the maximum remaining access-token validity are explicitly documented and tested.
+
+============================================================
+5. APPLICATION CONFIGURATION AND DEPLOYMENT FINDINGS
+
+---
+
+CFG-01 — ROOT .ENV SETUP INSTRUCTIONS DO NOT MATCH WORKSPACE EXECUTION
+
+Severity: MEDIUM
+Status: CONFIRMED CONFIGURATION/DOCUMENTATION MISMATCH
+
+Files:
+
+README.md
+package.json
+apps/api/src/database/data-source.ts
+apps/api/src/app.module.ts
+apps/web/package.json
+
+The README instructs the developer to:
+
+cp .env.example .env
+
+at the repository root.
+
+However, the API and frontend are separate npm workspaces.
+
+Workspace commands execute their scripts in their respective package directories.
+
+Nest ConfigModule and the TypeORM dotenv configuration use the current working directory by default.
+
+Next.js also resolves its environment files relative to its project directory.
+
+Consequently, a root-level .env file may not be loaded by the applications.
+
+Impact:
+
+The documented setup may fail to load DATABASE_URL, JWT_SECRET, and frontend configuration.
+
+Required fix:
+
+Choose one consistent environment strategy.
+
+Option A:
+Provide separate files:
+
+apps/api/.env
+apps/web/.env.local
+
+Option B:
+Explicitly configure root environment-file loading for both applications.
+
+Update README and setup documentation accordingly.
+
+Acceptance criteria:
+
+- Following the documented setup works without manually exporting environment variables.
+- API receives DATABASE_URL and JWT_SECRET.
+- Frontend receives NEXT_PUBLIC_API_URL.
+- Migration CLI and application runtime load consistent configuration.
+
+---
+
+CFG-02 — PRODUCTION CORS CAN SILENTLY FALL BACK TO LOCALHOST
+
+Severity: MEDIUM
+Status: CONFIRMED CONFIGURATION GAP
+
+Files:
+
+apps/api/src/main.ts
+apps/api/src/app.module.ts
+apps/api/src/common/middleware/csrf-origin.middleware.ts
+apps/api/src/config/env.validation.ts
+
+When CORS_ORIGINS is empty, the application falls back to localhost origins.
+
+The environment validator does not require an explicit production CORS configuration.
+
+Impact:
+
+A production deployment can start successfully but reject requests from its actual frontend.
+
+Required fix:
+
+- Require explicit CORS_ORIGINS in production.
+- Validate each configured origin.
+- Reject invalid production configuration during startup.
+- Keep localhost fallback restricted to development/test environments.
+
+Acceptance criteria:
+
+Production cannot start with an unintended localhost-only CORS configuration.
+
+---
+
+CFG-03 — HOST CONFIGURATION IS NOT INCLUDED IN THE ENVIRONMENT CONTRACT
+
+Severity: LOW to MEDIUM
+Status: CONFIRMED DOCUMENTATION GAP
+
+Files:
+
+apps/api/src/main.ts
+apps/api/src/config/env.validation.ts
+.env.example
+DEPLOYMENT.md
+
+The API reads HOST directly from process.env.
+
+Its default is:
+
+127.0.0.1
+
+This is intentional for local development.
+
+However, container-based deployment may require binding to an externally accessible interface.
+
+HOST is not included in the documented environment contract.
+
+Required fix:
+
+- Document HOST.
+- Keep the local default.
+- Explicitly configure the deployment value.
+- Add deployment verification.
+
+Acceptance criteria:
+
+The API is accessible in the intended deployment environment without weakening the local development binding policy.
+
+---
+
+CFG-04 — ENVIRONMENT VALIDATION DOES NOT COVER ALL CRITICAL RANGES
+
+Severity: MEDIUM
+Status: CONFIRMED VALIDATION GAP
+
+File:
+apps/api/src/config/env.validation.ts
+
+Observed gaps:
+
+- PORT has no explicit minimum/maximum port range.
+- DATABASE_URL is only validated as a string.
+- JWT_EXPIRES_IN is not validated as a supported duration.
+- REFRESH_TOKEN_TTL_DAYS is only validated as a string.
+- HOST is not validated.
+- Production CORS configuration is not required.
+
+AuthService also silently falls back to 30 days when refresh TTL is invalid.
+
+Impact:
+
+Invalid deployment settings may be accepted and fail later or behave unexpectedly.
+
+Required fix:
+
+- Validate PORT between 1 and 65535.
+- Validate DATABASE_URL format.
+- Validate JWT_EXPIRES_IN.
+- Validate refresh-token TTL as a positive, bounded integer.
+- Validate HOST.
+- Require explicit production CORS origins.
+- Fail startup on invalid critical configuration rather than silently substituting values.
+
+Acceptance criteria:
+
+Invalid critical configuration is rejected before the application begins serving traffic.
+
+============================================================
+6. FRONTEND AND PRODUCT REQUIREMENTS
+
+---
+
+FEAT-01 — GEOLOCATION IS EXPLICITLY DISABLED
+
+Severity: HIGH
+Status: CONFIRMED
+
+File:
+apps/web/next.config.ts
+
+The Permissions-Policy header includes:
+
+geolocation=()
+
+This explicitly denies geolocation access to the application.
+
+The project requires:
+
+- Location permission after sign-in.
+- Country/region/city resolution.
+- Location-based matching.
+- Manual location updates.
+- Graceful permission-revocation handling.
+
+Impact:
+
+The browser cannot provide the required geolocation functionality under the current policy.
+
+Required fix:
+
+Change the Permissions-Policy to permit geolocation for the intended application origin.
+
+Do not enable unnecessary third-party access.
+
+Acceptance criteria:
+
+- The application can request location permission.
+- Permission denial is handled correctly.
+- Revoked permission is handled correctly.
+- Manual location selection works.
+- No continuous tracking occurs.
+- Location is requested only at the approved point in the user journey.
+
+---
+
+FEAT-02 — FRONTEND IS ONLY A SKELETON
+
+Severity: HIGH
+Status: CONFIRMED
+
+File:
+apps/web/src/app/page.tsx
+
+The home page contains only a placeholder.
+
+Missing:
+
+- Registration UI.
+- Login UI.
+- Google sign-in UI.
+- Profile setup.
+- Lobby.
+- Matching controls.
+- Video-call interface.
+- Report interface.
+- Settings.
+- Admin interface.
+
+The frontend cannot yet deliver the intended product.
+
+Required fix:
+
+Implement the application according to PROJECT_MASTER.md and API_CONTRACTS.md.
+
+Acceptance criteria:
+
+The complete user journey works through the frontend, not merely through manually invoked API endpoints.
+
+---
+
+FEAT-03 — INTERNATIONALIZATION IS NOT IMPLEMENTED
+
+Severity: HIGH
+Status: CONFIRMED
+
+Files:
+
+apps/web/src/lib/i18n.ts
+apps/web/src/app/layout.tsx
+apps/api/src/modules/i18n/i18n.module.ts
+
+The current implementation provides:
+
+- A default locale.
+- A list of RTL locales.
+- A direction helper.
+
+It does not provide:
+
+- Device-language detection.
+- Supported-locale resolution.
+- Manual language selection.
+- Persistent user preference.
+- Translation catalogs.
+- Missing-translation fallback.
+- Locale-aware dates and numbers.
+- Complete localized UI.
+- Backend locale-list or translation endpoints.
+
+The root layout uses DEFAULT_LOCALE rather than detecting the device language.
+
+The i18n backend module is empty.
+
+Required fix:
+
+Implement the complete language architecture described in LOCALIZATION.md.
+
+Acceptance criteria:
+
+- Detect browser/device language.
+- Default to English when unsupported or unavailable.
+- Provide manual language selection.
+- Persist manual preference.
+- Allow users to return to automatic detection.
+- Support the documented locale list.
+- Support Persian using fa.
+- Support Kyrgyz using ky.
+- Apply RTL to Persian, Arabic, and Hebrew.
+- Keep locale support extensible.
+
+---
+
+FEAT-04 — LOCATION MODULE IS MISSING
+
+Severity: HIGH
+Status: CONFIRMED PRODUCT GAP
+
+The architecture and API contracts define a Location module.
+
+However:
+
+- No Location module exists in the inspected backend source tree.
+- AppModule does not import a LocationModule.
+- No location controllers exist.
+- No location services exist.
+- No manual country/region/city endpoints exist.
+
+Required fix:
+
+Implement location resolution and manual location management before implementing location-based matching.
+
+Acceptance criteria:
+
+- Country selection is mandatory for matching.
+- Region and city filters cascade correctly.
+- Location permission is requested only when appropriate.
+- Manual location update is supported.
+- No continuous location tracking occurs.
+
+---
+
+FEAT-05 — MATCHING MODULE IS EMPTY
+
+Severity: HIGH
+Status: CONFIRMED
+
+File:
+apps/api/src/modules/matching/matching.module.ts
+
+The module contains no matching implementation.
+
+Missing:
+
+- Redis connection/provider.
+- Queue management.
+- Country/region/city filters.
+- Atomic user claiming.
+- Duplicate-match prevention.
+- Stale queue cleanup.
+- Match cancellation.
+- Presence and heartbeat.
+- Race-condition protection.
+- Match lifecycle.
+
+Required fix:
+
+Implement Redis-backed matching with atomic operations and explicit state transitions.
+
+Acceptance criteria:
+
+- A user cannot be matched with themselves.
+- A user cannot be matched twice simultaneously.
+- Stale queue entries are removed.
+- Cancellation is reliable.
+- Filters apply to the next match only.
+- Active calls are not interrupted by filter changes.
+- Concurrent matching tests pass.
+
+---
+
+FEAT-06 — CALLS AND LIVEKIT MODULE IS EMPTY
+
+Severity: HIGH
+Status: CONFIRMED
+
+File:
+apps/api/src/modules/calls/calls.module.ts
+
+Missing:
+
+- LiveKit server SDK integration.
+- Room creation.
+- Token generation.
+- Token expiration.
+- Participant authorization.
+- Call lifecycle.
+- Signaling.
+- Reconnection state.
+- Call termination.
+- Room cleanup.
+
+The current package dependencies do not include a demonstrated LiveKit server integration.
+
+Required fix:
+
+Implement the full call lifecycle and secure room authorization.
+
+Acceptance criteria:
+
+- Only authorized participants can join their assigned room.
+- Tokens are short-lived and room-scoped.
+- Room cleanup works.
+- Disconnect and reconnect behavior is tested.
+- Camera/microphone permissions and controls work on supported devices.
+
+---
+
+FEAT-07 — REPORTING MODULE IS EMPTY
+
+Severity: HIGH
+Status: CONFIRMED
+
+File:
+apps/api/src/modules/reporting/reporting.module.ts
+
+Missing:
+
+- Report entities.
+- Report controller.
+- Report service.
+- Violation categories.
+- Duplicate-report detection.
+- Evidence upload.
+- Signed upload URLs.
+- Report lifecycle.
+- Evidence retention enforcement.
+
+Required fix:
+
+Implement reporting according to MODERATION_POLICY.md and SECURITY.md.
+
+Acceptance criteria:
+
+- Reports reference the correct conversation.
+- The reported participant is identified correctly.
+- Duplicate reports are handled.
+- Evidence upload is secure.
+- Active report evidence is protected from deletion.
+- Report access is restricted.
+
+---
+
+FEAT-08 — MODERATION MODULE IS EMPTY
+
+Severity: HIGH
+Status: CONFIRMED
+
+File:
+apps/api/src/modules/moderation/moderation.module.ts
+
+Missing:
+
+- AI assessment workflow.
+- Human review.
+- Confidence handling.
+- Punishment application.
+- Appeals.
+- Moderation history.
+- Audit trail.
+
+Required fix:
+
+Implement human-controlled moderation with AI assistance.
+
+AI must not independently apply serious punishments without the approved human review and confirmation workflow.
+
+Acceptance criteria:
+
+- All moderation actions are auditable.
+- Appeals are supported.
+- Punishments are based on confirmed violations.
+- Sensitive cases require human review.
+- AI cannot bypass authorization.
+
+---
+
+FEAT-09 — ADMIN MODULE IS EMPTY
+
+Severity: HIGH
+Status: CONFIRMED
+
+File:
+apps/api/src/modules/admin/admin.module.ts
+
+Missing:
+
+- Admin controllers.
+- User management.
+- Report review.
+- Evidence inspection.
+- Suspension and banning.
+- Configurable settings.
+- Feature flags.
+- Admin audit log.
+- AI administrative assistant.
+
+Required fix:
+
+Implement admin functionality with strict RBAC and audit logging.
+
+Acceptance criteria:
+
+- Normal users cannot access admin endpoints.
+- Admin actions are recorded.
+- Sensitive operations require confirmation.
+- Role changes take effect within the approved authorization-revocation window.
+
+---
+
+FEAT-10 — AI GATEWAY IS EMPTY
+
+Severity: HIGH
+Status: CONFIRMED
+
+File:
+apps/api/src/modules/ai-gateway/ai-gateway.module.ts
+
+The module is only a skeleton.
+
+Environment variables for AI providers exist, but no actual gateway functionality is present.
+
+Missing:
+
+- Provider adapters.
+- Model routing.
+- Fallback.
+- Timeout handling.
+- Retry strategy.
+- Usage limits.
+- Cost tracking.
+- Provider-specific error normalization.
+- Moderation task integration.
+
+Required fix:
+
+Implement a provider-independent AI gateway.
+
+AI must remain optional for core authentication, matching, and video calls.
+
+Acceptance criteria:
+
+- Providers can be changed without rewriting moderation logic.
+- Timeouts and provider failures are handled.
+- Usage and cost are tracked.
+- Rate and budget limits are enforced.
+
+============================================================
+7. AUTHENTICATION AND USER MANAGEMENT GAPS
+
+---
+
+AUTH-01 — GOOGLE OAUTH IS NOT IMPLEMENTED
+
+Severity: HIGH PRODUCT GAP
+Status: CONFIRMED
+
+Files:
+
+apps/api/src/modules/auth/auth.module.ts
+apps/api/src/modules/auth/auth.controller.ts
+apps/api/src/modules/users/entities/oauth-account.entity.ts
+
+The OAuth account entity and configuration placeholders exist.
+
+However, the actual Google OAuth flow is not implemented.
+
+Missing:
+
+- OAuth initiation.
+- Callback endpoint.
+- Authorization-code exchange.
+- ID-token validation.
+- State validation.
+- Nonce validation.
+- Account linking.
+- Provider-subject verification.
+- Secure session issuance after OAuth.
+
+Required fix:
+
+Implement Google OpenID Connect according to the approved architecture.
+
+Acceptance criteria:
+
+- State and nonce are validated.
+- ID tokens are verified correctly.
+- Account linking cannot be hijacked.
+- Provider identity is stored safely.
+- Existing username/password accounts are handled correctly.
+
+---
+
+AUTH-02 — USER PROFILE MANAGEMENT IS INCOMPLETE
+
+Severity: MEDIUM
+Status: CONFIRMED
+
+Files:
+
+apps/api/src/modules/users/users.controller.ts
+apps/api/src/modules/users/users.service.ts
+
+Only GET /users/me is implemented.
+
+Missing documented functionality:
+
+- Profile update.
+- Username change.
+- Avatar upload.
+- Settings update.
+- User preferences.
+- Complete account management.
+
+Required fix:
+
+Implement documented user endpoints with ownership checks and validation.
+
+---
+
+AUTH-03 — ACCOUNT DELETION LIFECYCLE IS NOT IMPLEMENTED
+
+Severity: MEDIUM
+Status: CONFIRMED
+
+Files:
+
+apps/api/src/modules/users/users.service.ts
+apps/api/src/modules/users/entities/user.entity.ts
+apps/api/src/database/migrations/1764700000000-CreateUserSystem.ts
+
+The schema includes:
+
+- pending_deletion_at
+- deleted_at
+- deleted status
+- pending_deletion status
+- purge_audit table
+
+However, the inspected application does not implement the complete deletion lifecycle.
+
+Missing:
+
+- Request account deletion.
+- Revoke all active sessions during deletion.
+- Cancellation of pending deletion.
+- Scheduled final deletion.
+- Hard-delete operation.
+- Purge-audit insertion.
+- Retention-policy enforcement.
+
+Impact:
+
+The database contains lifecycle fields without the corresponding complete application workflow.
+
+Required fix:
+
+Implement the deletion lifecycle according to the database design document.
+
+Acceptance criteria:
+
+- Deletion request revokes active sessions.
+- Pending deletion can be cancelled according to policy.
+- Final purge occurs only after the approved waiting period.
+- Audit records survive user deletion.
+- Personal data is removed according to retention rules.
+- Tests cover all lifecycle transitions.
+
+---
+
+AUTH-04 — REFRESH TOKEN CLEANUP IS NOT IMPLEMENTED
+
+Severity: MEDIUM
+Status: CONFIRMED OPERATIONAL GAP
+
+Files:
+
+apps/api/src/modules/auth/auth.service.ts
+apps/api/src/database/migrations/1764700000000-CreateUserSystem.ts
+
+The database contains expiration and revocation fields.
+
+However, no scheduled cleanup implementation was found.
+
+Impact:
+
+Expired and revoked refresh-token records may accumulate indefinitely.
+
+Required fix:
+
+Implement controlled cleanup for:
+
+- Expired refresh tokens.
+- Revoked refresh tokens.
+- Inactive token families.
+- Families with no valid tokens.
+
+The cleanup process must preserve the required reuse-detection window.
+
+Acceptance criteria:
+
+- Cleanup is configurable.
+- Active tokens are never deleted.
+- Required security history is retained.
+- Cleanup is safe under concurrent authentication requests.
+
+============================================================
+8. API CONTRACT AND ARCHITECTURE FINDINGS
+
+---
+
+API-01 — DOCUMENTED API CONTRACT DOES NOT MATCH IMPLEMENTED ROUTES
+
+Severity: MEDIUM
+Status: CONFIRMED
+
+File:
+API_CONTRACTS.md
+
+Examples:
+
+The document defines:
+
+GET /api/v1/auth/me
+
+The implementation exposes:
+
+GET /api/v1/users/me
+
+The document also describes endpoints that do not exist yet, including:
+
+- Google OAuth.
+- Location.
+- Profile updates.
+- Avatar uploads.
+- Matching.
+- Calls.
+- Reports.
+- Admin functions.
+- Translation endpoints.
+
+Required fix:
+
+Maintain an explicit implementation status for every API contract.
+
+Clearly distinguish:
+
+- Implemented.
+- Partially implemented.
+- Planned.
+- Deprecated.
+
+Acceptance criteria:
+
+Every endpoint marked implemented must have a real controller, DTO, service, and appropriate tests.
+
+---
+
+API-02 — UNIFORM ERROR RESPONSE CONTRACT IS NOT IMPLEMENTED
+
+Severity: MEDIUM
+Status: CONFIRMED CONTRACT GAP
+
+File:
+API_CONTRACTS.md
+
+The contract defines a standardized error structure:
+
+error:
+code
+message
+details
+
+The inspected NestJS application does not register a global exception filter implementing this response envelope.
+
+NestJS default exception responses may therefore differ from the documented contract.
+
+Impact:
+
+Frontend error handling may become inconsistent across endpoints.
+
+Required fix:
+
+Implement a global exception filter.
+
+Acceptance criteria:
+
+- Validation errors follow the standard envelope.
+- Authentication errors follow the standard envelope.
+- Authorization errors follow the standard envelope.
+- Database conflicts are normalized.
+- Internal errors do not expose stack traces or database details.
+- Error codes remain stable and localizable.
+
+---
+
+API-03 — REGISTRATION LANGUAGE IS NOT VALIDATED AGAINST SUPPORTED LOCALES
+
+Severity: LOW to MEDIUM
+Status: CONFIRMED
+
+File:
+apps/api/src/modules/auth/dto/register.dto.ts
+
+preferredLanguage is accepted as an arbitrary string up to 35 characters.
+
+There is no validation against the supported locale registry.
+
+Impact:
+
+Unsupported locale identifiers can be stored as user preferences.
+
+Required fix:
+
+Validate preferredLanguage against the supported locale registry, while preserving extensibility.
+
+Acceptance criteria:
+
+- Supported locales are accepted.
+- Unsupported locales fall back to English or return a controlled validation error.
+- Locale registration remains extensible.
+
+---
+
+API-04 — HEALTH ENDPOINT IS ONLY A BASIC LIVENESS CHECK
+
+Severity: LOW
+Status: CONFIRMED
+
+File:
+apps/api/src/modules/health/health.controller.ts
+
+The health endpoint returns a static status.
+
+It does not verify database or Redis readiness.
+
+This is acceptable as a liveness endpoint, but it should not be treated as a complete readiness check.
+
+Required improvement:
+
+Provide separate liveness and readiness checks when database and Redis-backed functionality are implemented.
+
+Acceptance criteria:
+
+- Liveness reports whether the API process is alive.
+- Readiness reports whether required dependencies are usable.
+- Sensitive infrastructure details are not exposed publicly.
+
+============================================================
+9. DATABASE AND TRANSACTION REVIEW
+
+Positive observations:
+
+- PostgreSQL is used.
+- TypeORM migrations are used.
+- synchronize is disabled in production.
+- Username normalization is enforced in application and database layers.
+- Unique username index exists.
+- User credentials are separated from user records.
+- Refresh tokens are hashed.
+- Token families are modeled.
+- User/family ownership is enforced by a composite relationship.
+- Purge audit intentionally survives user deletion.
+
+Additional concerns:
+
+DB-01 — Registration is split across two transactions.
+
+Files:
+apps/api/src/modules/users/users.service.ts
+apps/api/src/modules/auth/auth.service.ts
+
+User creation and refresh-token family issuance are separate transactions.
+
+If user creation succeeds but token-family creation fails, the account remains in the database while registration returns an error.
+
+Required improvement:
+
+Consider an atomic registration workflow or a safe recovery strategy.
+
+DB-02 — Migration execution does not implement the documented advisory-lock requirement.
+
+File:
+apps/api/src/database/data-source.ts
+
+The database design document specifies an advisory lock for migration concurrency.
+
+The inspected DataSource does not configure that mechanism.
+
+Required improvement:
+
+Verify TypeORM migration concurrency behavior and implement the documented protection if required by the deployment model.
+
+DB-03 — Database design and migration differ.
+
+File:
+docs/database/STAGE_3_1_1_FINAL_DESIGN.md
+
+The replacement-token foreign key is composite in the design but single-column in the actual migration.
+
+This is tracked separately as SEC-04.
+
+DB-04 — Account deletion schema exists without lifecycle services.
+
+This is tracked separately as AUTH-03.
+
+DB-05 — No complete PostgreSQL integration suite exists.
+
+This is tracked separately as TEST-01.
+
+============================================================
+10. RATE LIMITING AND SCALABILITY
+
+SCALE-01 — RATE LIMITING IS NOT DISTRIBUTED
+
+Severity: MEDIUM
+Status: CONFIRMED SCALABILITY GAP
+
+File:
+apps/api/src/app.module.ts
+
+The ThrottlerModule is configured without a demonstrated shared Redis-backed storage provider.
+
+The default in-memory storage is process-local.
+
+Impact:
+
+When the backend is horizontally scaled, each instance may maintain independent counters.
+
+The effective limit can therefore differ from the intended global per-user/IP limit.
+
+Required fix:
+
+Use a shared rate-limit storage strategy when multiple API instances are deployed.
+
+Acceptance criteria:
+
+- Limits are consistent across instances.
+- Authentication limits remain strict.
+- Redis failure behavior is explicitly designed.
+- Rate limiting cannot be bypassed simply by reaching another API instance.
+
+SCALE-02 — PROXY IP HANDLING NEEDS DEPLOYMENT VERIFICATION
+
+Severity: MEDIUM
+Status: CONDITIONAL
+
+Files:
+
+apps/api/src/main.ts
+apps/api/src/app.module.ts
+
+The application does not visibly configure Express trust-proxy behavior.
+
+Behind a reverse proxy, rate limiting may see the proxy IP instead of the actual client IP.
+
+Required fix:
+
+Configure proxy trust only for known trusted infrastructure.
+
+Do not blindly trust arbitrary X-Forwarded-For headers.
+
+Acceptance criteria:
+
+- Real client IP is resolved correctly.
+- Spoofed forwarding headers are not trusted.
+- Rate limiting works correctly behind the actual production proxy.
+
+============================================================
+11. TESTING FINDINGS
+
+---
+
+TEST-01 — AUTHENTICATION SERVICE HAS ALMOST NO LIFECYCLE TESTS
+
+Severity: HIGH
+Status: CONFIRMED
+
+File:
+apps/api/src/modules/auth/auth.service.spec.ts
+
+The inspected authentication test file focuses on the SHA-256 token-hash helper.
+
+It does not test the actual authentication service lifecycle.
+
+Missing:
+
+- Registration.
+- Login.
+- Refresh.
+- Token rotation.
+- Token reuse.
+- Family revocation.
+- Logout.
+- Expiration.
+- Inactive users.
+- Concurrent requests.
+- Transaction rollback.
+
+Required fix:
+
+Implement comprehensive service and PostgreSQL integration tests.
+
+---
+
+TEST-02 — E2E CONFIGURATION ALLOWS SUCCESS WITHOUT TESTS
+
+Severity: MEDIUM
+Status: CONFIRMED
+
+File:
+apps/api/test/jest-e2e.json
+
+The configuration contains:
+
+passWithNoTests: true
+
+This allows the E2E test command to succeed even when no E2E test files exist.
+
+No E2E test files were found in the inspected API test tree.
+
+Impact:
+
+A successful E2E command would not prove that an end-to-end test was actually executed.
+
+Required fix:
+
+- Remove passWithNoTests: true for the production E2E suite.
+- Add actual E2E tests.
+- Fail CI when expected E2E tests are absent.
+
+Acceptance criteria:
+
+A successful E2E job must demonstrate that real tests executed.
+
+---
+
+TEST-03 — NO FRONTEND TEST SUITE
+
+Severity: MEDIUM
+Status: CONFIRMED
+
+The frontend package does not define a demonstrated test framework or test suite.
+
+Missing:
+
+- Component tests.
+- Hook tests.
+- Authentication UI tests.
+- Locale detection tests.
+- RTL tests.
+- API integration tests.
+- Browser E2E tests.
+
+Required fix:
+
+Introduce frontend testing and Playwright-based critical-flow coverage.
+
+---
+
+TEST-04 — NO SECURITY REGRESSION TESTS
+
+Severity: HIGH
+Status: CONFIRMED
+
+Missing tests include:
+
+- CSRF Origin/Referer validation.
+- JWT role enforcement.
+- Account suspension.
+- Access-token revocation behavior.
+- Refresh/logout concurrency.
+- Scrypt parameter validation.
+- Duplicate registration concurrency.
+- Cookie and CORS behavior.
+
+Required fix:
+
+Create a dedicated security regression test suite.
+
+---
+
+TEST-05 — TEST COVERAGE THRESHOLDS ARE NOT ENFORCED
+
+Severity: LOW to MEDIUM
+Status: CONFIRMED CONFIGURATION GAP
+
+File:
+apps/api/jest.config.js
+
+Coverage collection is configured, but no minimum coverage thresholds are enforced.
+
+Required improvement:
+
+Introduce realistic thresholds after critical test coverage has been implemented.
+
+Do not set arbitrary high thresholds that encourage meaningless tests.
+
+============================================================
+12. CI/CD AND DEPENDENCY MANAGEMENT
+
+---
+
+CI-01 — NO PACKAGE-LOCK.JSON
+
+Severity: MEDIUM
+Status: CONFIRMED
+
+File:
+package.json
+
+The repository uses npm workspaces but has no root package-lock.json.
+
+Impact:
+
+Dependency resolution is not fully reproducible.
+
+Required fix:
+
+- Generate package-lock.json.
+- Commit it.
+- Use npm ci.
+- Enable npm cache using the lockfile.
+
+---
+
+CI-02 — CI DOES NOT RUN ON DIRECT PUSHES TO THE AUDIT BRANCH
+
+Severity: MEDIUM
+Status: CONFIRMED
+
+File:
+.github/workflows/ci.yml
+
+The workflow triggers on:
+
+push:
+branches: [main]
+
+and on pull requests.
+
+Direct pushes to fix/audit-issues do not trigger the configured push workflow.
+
+Required fix:
+
+Either include the development branch in push triggers or enforce a pull-request-only development process with required checks.
+
+---
+
+CI-03 — NO VERIFIED CI RUN EXISTS FOR THE CANONICAL AUDIT COMMIT
+
+Severity: MEDIUM
+Status: CONFIRMED
+
+Canonical commit:
+
+b7b935582c6ef2ce75592d9d8633feaef88ab2b2
+
+The checked commit status response contained no status checks.
+
+The available GitHub Actions history contained two workflow runs, both on main.
+
+The latest successful run was associated with:
+
+b404b459a21933f6837e64e4bb28199d57c57323
+
+That success must not be presented as proof that the canonical audit commit passed CI.
+
+Required fix:
+
+Run CI against the exact canonical branch commit through the intended workflow.
+
+Acceptance criteria:
+
+- Typecheck passes.
+- Web build passes.
+- API build passes.
+- Unit tests pass.
+- Migrations up/down/up pass.
+- Results are associated with the audited commit.
+
+---
+
+CI-04 — LINT IS NOT PART OF CI
+
+Severity: MEDIUM
+Status: CONFIRMED
+
+File:
+.github/workflows/ci.yml
+
+The workflow does not run the defined lint scripts.
+
+Additionally:
+
+- The web package does not declare ESLint as a development dependency.
+- No ESLint configuration was found in the inspected tracked tree.
+- The API package has ESLint dependencies but no corresponding configuration was found.
+
+The lint scripts therefore require runtime verification and likely configuration work.
+
+Required fix:
+
+- Add a supported ESLint configuration.
+- Install required tooling in the correct workspace.
+- Add lint steps to CI.
+- Ensure lint failures block required checks.
+
+---
+
+CI-05 — NO AUTOMATED DEPENDENCY SECURITY SCANNING
+
+Severity: MEDIUM
+Status: CONFIRMED PROCESS GAP
+
+The CI workflow uses:
+
+npm install --no-audit
+
+No separate dependency audit step was identified.
+
+No Dependabot or equivalent dependency-update configuration was identified in the inspected repository.
+
+Required fix:
+
+- Add dependency vulnerability scanning.
+- Add automated dependency update monitoring.
+- Review high and critical advisories.
+- Pin and reproduce dependency resolution with the lockfile.
+
+============================================================
+13. PWA AND SERVICE-WORKER REVIEW
+
+---
+
+PWA-01 — PWA DOCUMENTATION DOES NOT MATCH SERVICE-WORKER BEHAVIOR
+
+Severity: LOW to MEDIUM
+Status: CONFIRMED
+
+Files:
+
+PWA_ARCHITECTURE.md
+apps/web/public/sw.js
+
+The documentation describes runtime caching for translations and API responses.
+
+The current service worker:
+
+- Pre-caches the offline page, icons, and manifest.
+- Uses network-first navigation.
+- Uses cache-first behavior for selected static assets.
+- Does not cache API requests.
+- Does not implement translation-bundle caching.
+
+Not caching sensitive API data is a good privacy decision.
+
+The documentation should be updated rather than adding unsafe API caching merely to match it.
+
+Required fix:
+
+- Document actual cache behavior.
+- Implement translation caching only when needed and safe.
+- Preserve the rule that private API and media data are not cached.
+- Add offline and update lifecycle tests.
+
+---
+
+PWA-02 — APP-SHELL OFFLINE EXPERIENCE IS INCOMPLETE
+
+Severity: LOW
+Status: CONFIRMED PRODUCT GAP
+
+File:
+apps/web/public/sw.js
+
+The service worker falls back to offline.html when navigation fails.
+
+It does not provide a fully cached application shell.
+
+The current page is still a skeleton, so this is not yet a critical runtime problem.
+
+Required improvement:
+
+Implement a proper offline-capable shell when the real application UI exists.
+
+---
+
+PWA-03 — UPDATE FLOW IS NOT IMPLEMENTED
+
+Severity: LOW
+Status: CONFIRMED
+
+File:
+apps/web/src/app/sw-register.tsx
+
+The service worker registers in production.
+
+However, the documented user-facing update/reload lifecycle is not implemented.
+
+Required improvement:
+
+Add safe update detection and a controlled reload prompt when a new version is ready.
+
+============================================================
+14. DOCUMENTATION CONSISTENCY AUDIT
+
+---
+
+DOC-01 — PROJECT_MASTER.md CONTAINS AN OUTDATED PROJECT STATUS
+
+Severity: MEDIUM
+Status: CONFIRMED
+
+File:
+PROJECT_MASTER.md
+
+The document still states:
+
+No application code has been written yet.
+
+This is no longer accurate because the repository contains:
+
+- Authentication services.
+- Authentication controllers.
+- User services.
+- Database entities.
+- Database migrations.
+- Security guards.
+- CSRF middleware.
+- Service worker.
+
+Required fix:
+
+Update the project status and distinguish the original planning phase from the current implementation stage.
+
+---
+
+DOC-02 — TASKS.md DOES NOT REFLECT CURRENT IMPLEMENTATION
+
+Severity: MEDIUM
+Status: CONFIRMED
+
+File:
+TASKS.md
+
+The document still lists several implemented foundations as pending, including authentication and other Stage 3.1 work.
+
+The current-work section also describes the skeleton as unverified and the implementation as not yet complete.
+
+Required fix:
+
+Reconcile TASKS.md with the actual source tree and CHANGELOG.md.
+
+---
+
+DOC-03 — PROJECT_AUDIT_REPORT.md IS STALE AND FACTUALLY INCORRECT
+
+Severity: MEDIUM
+Status: CONFIRMED
+
+File:
+PROJECT_AUDIT_REPORT.md
+
+The report claims that authentication, migrations, guards, and service-worker functionality are missing.
+
+These components exist in the canonical audit branch.
+
+It also contains outdated architecture and module descriptions.
+
+Required fix:
+
+Replace the old report with a version tied to a specific commit and clearly identified audit scope.
+
+---
+
+DOC-04 — PASSWORD-HASHING POLICY CONFLICTS WITH IMPLEMENTATION
+
+Severity: MEDIUM
+Status: CONFIRMED
+
+Files:
+
+DEVELOPMENT_RULES.md
+SECURITY.md
+apps/api/src/common/password.service.ts
+
+The security documentation specifies Argon2id or bcrypt.
+
+The actual implementation uses scrypt.
+
+This does not mean scrypt is inherently insecure.
+
+The problem is that the approved security policy and actual implementation are inconsistent.
+
+Required fix:
+
+Explicitly approve the selected password-hashing algorithm and document its parameters and rationale.
+
+---
+
+DOC-05 — DECISIONS.md STILL MARKS IMPLEMENTED TECHNOLOGY CHOICES AS PENDING
+
+Severity: LOW to MEDIUM
+Status: CONFIRMED
+
+File:
+DECISIONS.md
+
+Several technology decisions remain marked proposed or pending even though the repository already uses the corresponding stack.
+
+Required fix:
+
+Update decision status and record which choices are final, provisional, or still awaiting approval.
+
+---
+
+DOC-06 — PWA AND SECURITY DOCUMENTATION CONTAINS IMPLEMENTATION MISMATCHES
+
+Severity: LOW to MEDIUM
+Status: CONFIRMED
+
+Files:
+
+PWA_ARCHITECTURE.md
+SECURITY.md
+ARCHITECTURE.md
+
+Examples:
+
+- PWA documentation describes caching that is not implemented.
+- Password-hashing policy differs from code.
+- Evidence encryption boundaries are not fully consistent.
+- Some planned functionality is described as if it were an operational capability.
+
+Required fix:
+
+Synchronize documentation with the actual implementation and explicitly mark unimplemented designs.
+
+============================================================
+15. HIGH-RISK ARCHITECTURAL DESIGN ISSUES
+
+---
+
+ARCH-01 — EVIDENCE ENCRYPTION MODEL IS NOT INTERNALLY CONSISTENT
+
+Severity: HIGH DESIGN RISK
+Status: CONFIRMED DOCUMENTATION INCONSISTENCY
+
+Files:
+
+ARCHITECTURE.md
+SECURITY.md
+MODERATION_POLICY.md
+
+The design describes:
+
+1. Local recordings encrypted with AES-GCM.
+2. Recording keys never leaving the device.
+3. Client-side decryption when a user files a report.
+4. Upload of evidence to server-side storage.
+5. Moderator access to uploaded evidence.
+6. The server supposedly never receiving plaintext keys or plaintext evidence.
+
+These statements do not yet define one complete, technically consistent evidence-sharing protocol.
+
+If the client decrypts the recording before upload, the evidence may reach server infrastructure in plaintext before server-side encryption at rest.
+
+If the client uploads only ciphertext, moderators need an explicit mechanism to inspect the evidence.
+
+If the recording key never leaves the device, the design must define how authorized moderation can inspect evidence without violating that rule.
+
+Impact:
+
+This is a major unresolved privacy and security architecture decision.
+
+It must be resolved before implementing recording and reporting.
+
+Required design work:
+
+Define:
+
+- Recording encryption format.
+- Report evidence encryption format.
+- Evidence-specific encryption key.
+- Key wrapping or authorized key-release mechanism.
+- Moderator authorization.
+- Decryption location.
+- Audit logging.
+- Evidence retention.
+- Evidence deletion.
+- User consent and disclosure.
+- Threat model for compromised moderators and backend infrastructure.
+
+Acceptance criteria:
+
+The complete evidence lifecycle must be documented with a consistent encryption and authorization model.
+
+No implementation should claim that the server never sees plaintext evidence unless the actual protocol guarantees that.
+
+---
+
+ARCH-02 — AUTOMATIC RECORDING IS A MAJOR UNIMPLEMENTED PLATFORM RISK
+
+Severity: HIGH DESIGN RISK
+Status: DOCUMENTED PLATFORM LIMITATION
+
+Files:
+
+ARCHITECTURE.md
+PLATFORM_COMPATIBILITY.md
+SECURITY.md
+DATA_RETENTION.md
+
+The project requires automatic local recording of both participants' audio and video.
+
+The documentation correctly recognizes important browser limitations:
+
+- iOS Safari/PWA cannot reliably continue recording in the background.
+- OPFS is not supported in Safari.
+- IndexedDB has storage limitations.
+- Browser storage can be evicted.
+- MediaRecorder behavior differs by platform.
+
+No recording implementation exists yet.
+
+Required work:
+
+- Implement a platform capability adapter.
+- Test local and remote stream composition.
+- Test audio synchronization.
+- Test canvas video composition.
+- Test encryption and key wrapping.
+- Test interruption and recovery.
+- Test quota exhaustion.
+- Test rolling archive behavior.
+- Test evidence protection.
+- Validate the real-device browser matrix.
+- Plan the native wrapper path for platforms that cannot meet the requirement.
+
+Acceptance criteria:
+
+Do not declare a platform supported until its real-device capability tests pass.
+
+---
+
+ARCH-03 — ENCRYPTED BACKUP AND RESTORE IS DESIGN ONLY
+
+Severity: HIGH PRODUCT RISK
+Status: CONFIRMED
+
+Files:
+
+SECURITY.md
+ARCHITECTURE.md
+PROJECT_MASTER.md
+
+The project describes encrypted backup and restore but contains no implementation.
+
+Important unresolved verification requirements include:
+
+- PBKDF2 iteration count.
+- Passphrase strength policy.
+- Salt generation.
+- Integrity verification.
+- Backup versioning.
+- Partial import recovery.
+- Corrupted backup handling.
+- Storage limits.
+- Key rotation.
+- Restore on a different platform.
+
+Required fix:
+
+Implement and test backup/restore independently before making recovery guarantees.
+
+============================================================
+16. ADDITIONAL OPERATIONAL AND PRIVACY RISKS
+
+OPS-01 — RECORDING CONSENT AND PRIVACY UX NEEDS A FORMAL DECISION
+
+Severity: HIGH PRODUCT/LEGAL RISK
+Status: REQUIREMENT NOT FULLY VERIFIED
+
+The product design includes automatic recording of conversations.
+
+Before implementation, the product must define:
+
+- What each participant is told.
+- When recording begins.
+- Whether both participants are clearly notified.
+- What happens when recording fails.
+- Whether a participant can refuse recording.
+- How reports use recordings.
+- Which jurisdictions and consent rules apply.
+- How retention and deletion are communicated.
+
+This is not a legal conclusion. It is a mandatory product/privacy design review.
+
+OPS-02 — NO COMPLETE OPERATIONAL MONITORING FOUNDATION
+
+Severity: MEDIUM
+Status: CONFIRMED GAP
+
+The deployment documentation mentions structured logs, error tracking, monitoring, and cost alerts.
+
+The inspected implementation does not provide a complete operational monitoring system.
+
+Required work:
+
+- Structured logging.
+- Request correlation IDs.
+- Error tracking.
+- Database monitoring.
+- Redis monitoring.
+- LiveKit monitoring.
+- Storage monitoring.
+- AI usage/cost monitoring.
+- Alerts for service failures and abuse.
+
+OPS-03 — NO IMPLEMENTED DATA-RETENTION JOBS
+
+Severity: MEDIUM
+Status: CONFIRMED
+
+Files:
+
+DATA_RETENTION.md
+apps/api/src/modules/auth/auth.service.ts
+apps/api/src/database/migrations/1764700000000-CreateUserSystem.ts
+
+Retention policies are documented, but no complete scheduled cleanup implementation exists.
+
+This applies to:
+
+- Expired refresh tokens.
+- Revoked token families.
+- Pending account deletion.
+- Final account purge.
+- Evidence expiration.
+- Report retention.
+- Administrative audit retention.
+
+Required fix:
+
+Implement controlled, auditable retention jobs with tests.
+
+============================================================
+17. PRIORITIZED REMEDIATION ROADMAP
+
+PHASE 1 — SECURITY AND DATA INTEGRITY
+
+1. Fix Referer origin validation.
+2. Standardize refresh/logout database lock ordering.
+3. Harden scrypt parameter parsing.
+4. Enforce composite token replacement constraints.
+5. Define access-token revocation and role/status freshness.
+6. Fix concurrent registration error handling.
+7. Add dummy password verification for unknown usernames.
+8. Finalize cookie and domain topology.
+9. Strengthen production environment validation.
+
+PHASE 2 — AUTHENTICATION AND DATABASE RELIABILITY
+
+10. Add PostgreSQL authentication integration tests.
+11. Add concurrent refresh/logout tests.
+12. Add concurrent registration tests.
+13. Implement account deletion lifecycle.
+14. Implement refresh-token cleanup.
+15. Verify migration concurrency behavior.
+16. Add consistent error response handling.
+
+PHASE 3 — DEVELOPMENT AND CI RELIABILITY
+
+17. Generate package-lock.json.
+18. Switch to npm ci.
+19. Add lint configuration.
+20. Add lint to CI.
+21. Add dependency vulnerability scanning.
+22. Add real E2E tests.
+23. Remove passWithNoTests from required E2E validation.
+24. Run CI against fix/audit-issues.
+25. Add branch protection and required status checks.
+
+PHASE 4 — FRONTEND AND CORE PRODUCT
+
+26. Complete frontend authentication.
+27. Implement internationalization.
+28. Fix geolocation Permissions-Policy.
+29. Implement location management.
+30. Implement matching.
+31. Implement LiveKit calls.
+32. Implement user profile management.
+
+PHASE 5 — SAFETY AND PRIVACY
+
+33. Resolve evidence encryption architecture.
+34. Implement local recording.
+35. Implement encrypted backup and restore.
+36. Implement reporting.
+37. Implement moderation.
+38. Implement administrative workflows.
+39. Implement data-retention jobs.
+40. Implement audit logging.
+
+PHASE 6 — AI AND PRODUCTION READINESS
+
+41. Implement provider-independent AI Gateway.
+42. Add usage and cost limits.
+43. Add monitoring and alerting.
+44. Validate platform compatibility on real devices.
+45. Perform security testing.
+46. Perform deployment testing.
+47. Conduct a final release-readiness audit.
+
+============================================================
+18. POSITIVE FINDINGS
+
+The following work is valuable and should be preserved.
+
+AUTHENTICATION:
+
+- Refresh tokens are stored as SHA-256 hashes.
+- Refresh-token families are implemented.
+- Rotation is implemented.
+- Reuse detection is implemented.
+- Family-wide revocation is implemented.
+- Invalid login errors use a common response.
+- Account state is checked during login and refresh.
+- Refresh cookies are HttpOnly.
+- Cookie path is restricted to the authentication API.
+- Authentication routes have stricter rate limits.
+
+DATABASE:
+
+- PostgreSQL and TypeORM migrations are used.
+- synchronize is disabled in production.
+- Username normalization is enforced.
+- Username uniqueness is enforced by the database.
+- Credentials are separated from user records.
+- Refresh-token family ownership is modeled.
+- Purge audit is designed to survive user deletion.
+
+API SECURITY:
+
+- Helmet is configured.
+- Cookie parsing is configured.
+- Global ValidationPipe is configured.
+- Unknown DTO properties are rejected.
+- CORS is configurable.
+- JWT secret validation exists.
+- JWT and role guards exist.
+- Global rate limiting exists.
+- CSRF middleware exists.
+
+PWA:
+
+- Manifest exists.
+- Icons exist.
+- Offline page exists.
+- Service worker exists.
+- API and cross-origin traffic are not cached.
+- Static asset caching is implemented.
+
+CI:
+
+- Node.js 22 is configured.
+- PostgreSQL 16 service is configured.
+- Web and API typecheck steps exist.
+- Web and API build steps exist.
+- API unit tests are included.
+- Migration reversibility checks exist in the inspected audit-branch workflow.
+
+These are useful foundations, but they do not establish production readiness.
+
+============================================================
+19. FINAL AUDIT VERDICT
+
+PROJECT STATUS:
+
+EARLY IMPLEMENTATION FOUNDATION
+NOT PRODUCTION READY
+
+The repository has progressed beyond a simple skeleton.
+
+The authentication and database foundation is real and contains several sound security design decisions.
+
+However, the project still has important security-hardening work, incomplete database invariants, insufficient tests, configuration inconsistencies, and major missing product functionality.
+
+The most important immediate technical priorities are:
+
+1. CSRF Referer validation.
+2. Refresh/logout lock ordering.
+3. Scrypt parameter validation.
+4. Refresh-token database constraints.
+5. JWT authorization freshness.
+6. Environment and cookie deployment configuration.
+7. PostgreSQL authentication integration tests.
+8. Evidence encryption architecture.
+
+The most important product blockers are:
+
+1. Frontend.
+2. Internationalization.
+3. Location.
+4. Matching.
+5. Video calls.
+6. Recording.
+7. Reporting.
+8. Moderation.
+9. Administration.
+10. AI Gateway.
+
+The project must not be described as production-ready until the security findings are addressed, the missing core product capabilities are implemented, and the complete automated and real-device test strategy is executed.
+
+AUDIT EXECUTION STATUS:
+
+Static repository inspection: COMPLETED for the inspected tracked source tree and principal project documentation.
+
+Runtime build/test verification: NOT EXECUTED.
+
+PostgreSQL concurrency reproduction: NOT EXECUTED.
+
+Browser/device compatibility testing: NOT EXECUTED.
+
+Penetration testing: NOT EXECUTED.
+
+Dependency vulnerability scanning: NOT EXECUTED.
+
+No repository changes were made.
+
+END OF REPORT
