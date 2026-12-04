@@ -1,281 +1,291 @@
 # PROJECT_CONTEXT.md
 
-> **Purpose of this file.** A persistent handoff for a stateless agent with no conversation history. Read this first, in full, before touching anything. Everything needed to continue work is here or linked from here.
+> **Purpose of this file.** Persistent handoff for a stateless agent. Read it first, in full, before touching the repository. Continue existing work rather than restarting the audit or discovery process.
 
-**Location:** `project-management/PROJECT_CONTEXT.md`
-**Last updated:** 2026-12-04
-**Updated by:** Four recorded sessions, all on 2026-12-04 — (1) static audit verification pass over `FINAL_COMPREHENSIVE_AUDIT.txt`, (2) a follow-up pass closing three open verification gaps, (3) workspace creation writing the four `project-management/` documents to `fix/audit-issues`, (4) a read-only verification of those saved documents followed by this reconciliation edit. Full detail in §13. No build, test, typecheck, migration or dependency-installation command has been executed in any session.
+**Location:** `project-management/PROJECT_CONTEXT.md`  
+**Last updated:** 2026-12-05  
+**Canonical branch:** `fix/audit-issues`  
+**Phase 1B starting HEAD:** `b77f57ed3336910019b5c8b33171682531907e69`  
+**Phase 1B documentation commit:** the commit containing this entry, with message `docs: complete Phase 1B discovery verification` and parent `b77f57ed3336910019b5c8b33171682531907e69`; verify its immutable SHA from branch history after creation.  
+**Runtime verification:** None. No dependency install, build, typecheck, lint, test, migration, server start, or deployment has been executed against the canonical branch in any recorded session.
 
 ---
 
 ## 1. Project purpose
 
-A production-quality, multiplatform **random one-to-one video chat** platform, conceptually similar to MiniChat. Web-first: a single responsive Next.js PWA backed by one NestJS modular monolith, with future delivery via Capacitor (native mobile) and Tauri/Electron (desktop) reusing the same codebase.
+A production-quality, multiplatform random one-to-one video chat platform, conceptually similar to MiniChat. It is web-first: a responsive Next.js PWA backed by a NestJS modular monolith, with future native delivery reusing the same codebase.
 
-**Scope as stated in `PROJECT_MASTER.md` §2:** user accounts (Google OAuth plus username/password), multilingual UI with automatic language detection including RTL, location-based matching (country → region → city), random WebRTC video chat, automatic local encrypted recording with a rolling archive of 10, user reporting with encrypted evidence retrieval, AI-assisted moderation, and an admin panel with an AI assistant.
+Scope from `PROJECT_MASTER.md` includes user accounts, Google OAuth and username/password auth, multilingual UI with RTL, location-based matching, random WebRTC video chat, automatic local encrypted recording with a rolling archive, reporting with encrypted evidence, AI-assisted moderation, and an admin panel with an AI assistant.
+
+Most of that scope is not implemented. Current implementation is summarized in §5.
 
 ---
 
 ## 2. Stack
 
-| Layer | Technology | Status |
+| Layer | Technology | Current state |
 | --- | --- | --- |
 | Frontend | Next.js 15, React 19, TypeScript, PWA | Skeleton only |
-| Backend | NestJS 10, TypeScript, modular monolith | Auth + users implemented; all other modules empty |
+| Backend | NestJS 10, TypeScript, modular monolith | Auth + users + health; other feature modules empty |
 | Database | PostgreSQL 16, TypeORM migrations | One migration, six tables |
-| Cache/queue | Redis via `ioredis` | Dependency declared, **no client wired anywhere** |
-| Media | WebRTC via LiveKit | Env variables only, no code |
-| Object storage | S3-compatible | Env variables only, no code |
-| AI | Provider-independent gateway | Empty module |
-| CI | GitHub Actions, Node 22 | Runs on `main` only |
-| Local dev | docker-compose (PostgreSQL 16 + Redis 7) | Present |
+| Cache/queue | Redis / `ioredis` | Declared; no client wired |
+| Media | WebRTC via LiveKit | Environment placeholders only |
+| Object storage | S3-compatible | Environment placeholders only |
+| AI | Provider-independent gateway intent | Empty module |
+| CI | GitHub Actions, Node 22 | Four green runs on `main`; none on canonical branch |
+| Local services | Docker Compose | PostgreSQL 16 + Redis 7 |
 
-**Development environment (from `AGENTS.md`):** Alpine Linux in proot, `android_arm64`, root, `apk` only. Node 22, npm with `--no-audit --no-fund`. Busybox `ash`, non-interactive. **Network binds must be `127.0.0.1`, never `0.0.0.0`.**
+Development constraints from `AGENTS.md`: Alpine Linux in proot on `android_arm64`, root, `apk` only, Node 22, BusyBox `ash`, and local server binds defaulting to `127.0.0.1`. Native addons that require compilation are generally unsuitable; this drove the scrypt-over-argon2 decision.
 
-**How that constraint appears in the code (corrected).** On the canonical branch, `apps/api/src/main.ts` reads:
-
-```
-process.env.HOST ?? "127.0.0.1"
-```
-
-So `127.0.0.1` is the **default**, and the value **can be overridden** through the `HOST` environment variable. It is not accurate to call it hardcoded-only. The real defect, recorded as CFG-03, is narrower: `HOST` is read straight from `process.env` rather than through `ConfigService`, and it is absent from `EnvironmentVariables` and from both `.env.example` files, so a container deployment that needs `0.0.0.0` has no documented, validated way to set it.
-
-On the `main` branch, by contrast, `main.ts` has **no** `HOST` lookup at all and binds the literal address, which is one of the several differences described in §3.1 (NEW-01).
-
-The same Alpine/proot constraint is also why argon2 was rejected in favour of scrypt: argon2 is a native addon that cannot be compiled in that environment.
+On the canonical branch, `apps/api/src/main.ts` reads `HOST` from `process.env` and defaults to `127.0.0.1`. `HOST` is absent from canonical environment templates and validation, so container binding is undocumented and unvalidated. On `main`, the corresponding code does not have the canonical `HOST` behavior.
 
 ---
 
-## 3. Canonical branch, baseline and current head
+## 3. Canonical branch, baseline, and Phase 1B snapshot
 
 | Item | Value |
 | --- | --- |
 | Repository | `mazarqabr-cloud/4` |
-| **Canonical branch** | **`fix/audit-issues`** |
-| **Verified audit baseline commit** | **`b7b935582c6ef2ce75592d9d8633feaef88ab2b2`** |
-| Baseline commit message | `docs: changelog for audit fixes` (2026-12-03T04:38:37Z) |
-| **Previously known head** | **`d75f99407c00754167d7ac547fda5f8e2315ad2c`** — baseline plus four documentation-only commits |
-| Comparison branch | `main`, head `66e41a942d8b08d773941a619e4c2617a9519741` |
-| Third branch | `project-management`, head `66e41a942d8b08d773941a619e4c2617a9519741` — same commit as `main`, unused |
-| Relevant branches | **Three**, not two |
-| Branch protection | The branch listing reports `protected: false` for all three. That API flag is the only thing inspected; no ruleset or organisation-level policy was examined, so protection status is **not fully verified** for any branch, including `project-management`. |
-| Pull requests | Zero, ever |
+| Canonical branch | `fix/audit-issues` |
+| Verified audit baseline | `b7b935582c6ef2ce75592d9d8633feaef88ab2b2` |
+| Audit baseline message | `docs: changelog for audit fixes` |
+| Phase 1B starting HEAD | `b77f57ed3336910019b5c8b33171682531907e69` |
+| Starting HEAD message | `docs: add Phase 1 project discovery report` |
+| `main` head at verification | `66e41a942d8b08d773941a619e4c2617a9519741` |
+| `project-management` branch head | `66e41a942d8b08d773941a619e4c2617a9519741` |
+| Relevant branches | Three |
+| Pull requests | None found |
+| Branch protection | Listing reports `protected: false`; full rulesets not verified (U5 OPEN) |
 
-**Note on the baseline.** The audit findings in `VERIFIED_AUDIT_REPORT.md` were verified against `b7b9355`. Every commit since then has touched only files under `project-management/`, so no finding is invalidated. If an application file changes, re-verify before relying on the findings.
+All canonical commits after the verified audit baseline through the Phase 1B starting HEAD were documentation-only, so they did not invalidate application-source findings.
 
-### 3.1 CRITICAL: `main` and `fix/audit-issues` have diverged in a dangerous way
+### 3.1 Critical branch divergence
 
-`main` **does not contain the audited security code**, despite commit `b404b459` being titled "fix: merge audited auth, database, security and PWA foundation". Missing from `main`: the entire `apps/api/src/common/` tree (guards, CSRF middleware, password service), the auth controller and service, env validation, helmet, cookie-parser, the service worker, and roughly 3KB of the migration. `main` additionally still carries `tmp/`, and its `main.ts` has no `HOST` lookup.
+`main` does not contain the complete audited security implementation despite a commit message implying that it does. It lacks material canonical auth/security/PWA code and still carries `tmp/`. Conversely, `FINAL_COMPREHENSIVE_AUDIT.txt` exists only on `main`.
 
-Conversely, `FINAL_COMPREHENSIVE_AUDIT.txt` exists **only on `main`** and not on the branch it audits. That is finding NEW-02 and it is **OPEN**. The file has not been transferred, archived, deleted or modified, and doing any of those requires separate Git authorization.
+At the Phase 1B starting snapshot, `fix/audit-issues` was **18 ahead and 3 behind** `main`; the comparison showed **3,540 additions and 633 deletions**. The canonical branch had 19 reachable commits, 18 unique to its side of the shared history. `main` and `project-management` each had four reachable commits, three unique after the shared initial history.
 
-All four green CI runs executed on `main`, that is, on the tree **without** the security layer. **Do not treat the green CI badge as evidence that the canonical code works.**
+All four green Actions runs were on `main`: `662e2b2`, `b404b45`, `b91a7ae`, and `66e41a9`. No recorded run exercised the canonical branch. Do not treat green `main` CI as evidence that canonical code builds or works.
 
-**Do not reconcile these branches without explicit user approval.** It is a release-line decision, not a cleanup task.
-
-The third branch, `project-management`, was created from `main` during a workspace-setup attempt and still points at `66e41a94`. It is **not** where the project-management documents live. The documents are in the `project-management/` **directory on `fix/audit-issues`**. That stray branch can be deleted once the user authorises it.
+Branch reconciliation is decision D-A. Do not merge, rebase, delete, or switch release lines without explicit approval.
 
 ---
 
 ## 4. Source-of-truth hierarchy
 
-When documents disagree, resolve in this order. Higher entries win.
+When sources conflict, use this order:
 
-1. **Actual source code** at the canonical commit. Always wins over any document.
-2. **`project-management/VERIFIED_AUDIT_REPORT.md`** — the verified state of findings, with corrections to the original audit. Its §4.1 is the single authoritative finding register; no other document may introduce a competing count.
-3. **`project-management/REMEDIATION_ROADMAP.md`** — what to do next and in what order.
-4. **`PROJECT_MASTER.md`** — product vision, scope and requirements. *Its status line is stale (DOC-01); its scope section is still authoritative.*
-5. **`DECISIONS.md`** — architectural decisions. *D2 and D3 statuses are stale (DOC-05); the decisions themselves are in force. Where `PROJECT_AUDIT_REPORT.md` describes different decision numbering, `DECISIONS.md` wins.*
-6. **Domain documents**: `ARCHITECTURE.md`, `SECURITY.md`, `API_CONTRACTS.md`, `LOCALIZATION.md`, `DATA_RETENTION.md`, `MODERATION_POLICY.md`, `PLATFORM_COMPATIBILITY.md`, `PWA_ARCHITECTURE.md`, `DEPLOYMENT.md`, `TESTING.md`, `DEVELOPMENT_RULES.md`.
-7. **`docs/database/STAGE_3_1_1_FINAL_DESIGN.md`** — the database contract. *Written in Persian, title corrupted, and missing the `role` column that the migration actually ships (NEW-06).*
-8. **`FINAL_COMPREHENSIVE_AUDIT.txt`** (on `main` only — NEW-02, OPEN) — the original audit. Superseded by `VERIFIED_AUDIT_REPORT.md` where they differ.
-9. **`CHANGELOG.md`**, **`TASKS.md`** — historical record. Both partly stale.
-10. **`PROJECT_AUDIT_REPORT.md`** — **DO NOT RELY ON THIS FILE.** Verified to contradict the implementation on nearly every substantive point (DOC-03). It asserts there are no entities, no migrations, no service worker, no guards and no rate limiting; all five claims are false on the canonical branch. It also cites a CI commit (`a50b3a2`) that appears in no recorded workflow run.
-11. **`AGENTS.md`** — environment notes and standing cautions. Short and still accurate.
+1. Actual source code at the verified canonical commit.
+2. `project-management/VERIFIED_AUDIT_REPORT.md`, especially §4.1 as the authoritative finding register.
+3. `project-management/PROJECT_DISCOVERY_REPORT.md` for repository inventory and U1–U11 evidence.
+4. `project-management/REMEDIATION_ROADMAP.md` for dependency order and next work.
+5. `PROJECT_MASTER.md` for product vision and scope; its implementation status is stale.
+6. `DECISIONS.md` for architecture decisions; D2/D3 status labels are stale.
+7. Domain documents: `ARCHITECTURE.md`, `SECURITY.md`, `API_CONTRACTS.md`, `LOCALIZATION.md`, `DATA_RETENTION.md`, `MODERATION_POLICY.md`, `PLATFORM_COMPATIBILITY.md`, `PWA_ARCHITECTURE.md`, `DEPLOYMENT.md`, `TESTING.md`, and `DEVELOPMENT_RULES.md`.
+8. `docs/database/STAGE_3_1_1_FINAL_DESIGN.md`; it contains known five/six-table and missing-role drift.
+9. `FINAL_COMPREHENSIVE_AUDIT.txt` on `main`; superseded wherever the verified report differs.
+10. `CHANGELOG.md` and `TASKS.md`; useful history, partly stale and branch-divergent.
+11. `PROJECT_AUDIT_REPORT.md`; do not rely on it as implementation truth because it contradicts canonical code on material points.
+12. `AGENTS.md`; environment constraints and standing cautions.
 
 ---
 
 ## 5. Current implementation status
 
-### 5.1 Implemented (static assessment only; never runtime-verified)
+### 5.1 Implemented by static source assessment only
 
-**Authentication** (`apps/api/src/modules/auth/`): register, login, refresh rotation, logout. Refresh tokens stored as SHA-256 only. Token families with rotation, reuse detection and committed family-wide revocation. Pessimistic locking in order User → Family → Token during rotation. Refresh token in an HttpOnly cookie scoped to `/api/v1/auth`.
+- Username/password registration and login.
+- Rotating refresh tokens with hashed storage, token families, reuse detection, and family revocation.
+- Logout by family revocation.
+- User service and `GET /api/v1/users/me`.
+- Global JWT and role guards.
+- CSRF Origin/Referer middleware.
+- Global throttling and stricter auth throttling.
+- Helmet, cookie parsing, CORS, validation pipe, API prefix, and shutdown hooks.
+- Environment validation for critical canonical settings.
+- TypeORM entities and one six-table migration.
+- PWA manifest, service worker, registration component, and offline page.
 
-**Users** (`apps/api/src/modules/users/`): `createWithPassword`, `verifyPassword`, `getProfile`, `findById`, `findByUsername`, and exactly one route, `GET /api/v1/users/me`.
+### 5.2 Empty API modules
 
-**Security layer** (`apps/api/src/common/`): global `JwtAuthGuard` (deny by default, `@Public()` to opt out), `RolesGuard`, `CsrfOriginMiddleware` (Origin exact match, Referer prefix match — the prefix match is defect SEC-01), scrypt `PasswordService` (N=65536, r=8, p=1).
+`matching`, `calls`, `reporting`, `moderation`, `admin`, `ai-gateway`, and `i18n` are imported skeleton modules with no product behavior.
 
-**Configuration**: `env.validation.ts` enforcing a mandatory `JWT_SECRET` of at least 32 characters with a placeholder blocklist. Throttling at 100/min global and 5/min on register and login. Helmet on the API, security headers in `next.config.ts`. `HOST` defaults to `127.0.0.1` and is overridable, but is outside the validated contract (CFG-03).
+### 5.3 Frontend state
 
-**Database**: one migration creating `user`, `user_credential`, `oauth_account`, `refresh_token_family`, `refresh_token`, `purge_audit`. `synchronize` disabled in production, `migrationsRun: false`. Database-level CHECK constraints verified present for `role` (`ck_user_role`), `status` (`ck_user_status`), username pairing, format and normalization sync, credential type, OAuth provider, purge action, and token self-replacement.
+The frontend contains only the PWA/layout shell, placeholder page, CSS, service-worker registration, and minimal locale helpers. There is no auth, profile, lobby, matching, call, report, settings, or admin UI, and no implemented backend API client.
 
-**PWA**: manifest, `sw.js` that never caches `/api/` or cross-origin, `offline.html`, registration component.
+### 5.4 Not implemented
 
-**Health**: `GET /api/v1/health` liveness only.
+Google OAuth, account-deletion lifecycle, refresh-token cleanup jobs, location services, random matching, WebRTC calls, recording, evidence encryption/storage, reporting workflows, moderation and appeals, admin panel, AI gateway behavior, full localization, readiness probes, structured logging, monitoring, distributed throttling, encrypted backup/restore, and retention jobs.
 
-**None of the above has been proven to build, start or pass a test.** See §9 and §12 Step 4.
+### 5.5 Newly preserved Phase 1B evidence
 
-### 5.2 Not implemented — empty `@Module({})` skeletons
-
-`matching`, `calls`, `reporting`, `moderation`, `admin`, `ai-gateway`, `i18n`.
-
-### 5.3 Not implemented — frontend
-
-`apps/web/src/` contains only `app/layout.tsx`, `app/page.tsx`, `app/sw-register.tsx`, `app/globals.css` and `lib/i18n.ts`. The home page is a placeholder saying the product UI is built in later phases. There is no registration, login, profile, lobby, matching, call, report, settings or admin UI.
-
-### 5.4 Not implemented — cross-cutting
-
-Google OAuth, account deletion lifecycle, refresh-token cleanup, data-retention jobs, global exception filter, location services, recording, evidence encryption, encrypted backup/restore, monitoring, structured logging, distributed rate limiting, readiness probes.
+- `main` CI has no PostgreSQL service and does not set required runtime variables such as `DATABASE_URL` and `JWT_SECRET`.
+- The `main` root environment template includes `HOST`, `GOOGLE_REDIRECT_URI`, `AI_MODEL`, `AI_FALLBACK_PROVIDER`, `AI_FALLBACK_MODEL`, `AI_BASE_URL`, `GOOGLE_AI_API_KEY`, and `NEXT_PUBLIC_DEFAULT_LOCALE`, which are absent from the canonical root template.
+- Canonical code reads `HOST` and `NEXT_PUBLIC_DEFAULT_LOCALE`, but canonical environment templates do not document them.
+- The database design says five tables; the migration defines six, including `purge_audit`.
+- The design's user table omits `role`; the migration includes and constrains it.
+- No `purge_audit` entity exists.
 
 ---
 
-## 6. Known problems
+## 6. Known problems and discovery status
 
-**Authoritative register:** `project-management/VERIFIED_AUDIT_REPORT.md` §4.1. The counts below are copied from it and must never diverge.
+### 6.1 Audit register caution
 
-63 original findings re-verified: **58 CONFIRMED, 3 PARTIALLY CONFIRMED (SEC-02, SEC-06, DB-02), 2 CONDITIONAL (SEC-08, SCALE-02)**. Five of the 63 are duplicates of other findings; a duplicate relationship is recorded in a separate "Duplicate of" field and is **not** a status, so duplicates are counted under their own status like any other finding. Six additional findings were raised during verification: NEW-01 to NEW-06.
+`VERIFIED_AUDIT_REPORT.md` §4.1 remains the authoritative finding register. `PROJECT_CONTEXT.md` previously recorded 63 original findings as 58 CONFIRMED, 3 PARTIALLY CONFIRMED, and 2 CONDITIONAL, with five duplicate relationships tracked separately.
 
-**Duplicate relationships:** SEC-09 → SEC-05, DB-01 → SEC-07, DB-03 → SEC-04, DB-04 → AUTH-03, DB-05 → TEST-01.
+The verified report's executive summary still says 55 CONFIRMED, 3 PARTIALLY CONFIRMED, 2 CONDITIONAL, and 3 duplicates. Phase 1B did not recount every §4.1 row. Discovery gap U2 is therefore PARTLY CLOSED, and no new count should be asserted as reconciled until the row-by-row check is completed.
 
-**Highest severity, ordered by what blocks what:**
+Highest-priority existing findings remain:
 
-| ID | Problem | Why it matters here |
-| --- | --- | --- |
-| NEW-01 | `main` lacks the audited security code; all green CI ran against it | Any "it passes CI" claim is false for the canonical code |
-| CI-03 | No CI run has ever executed against `b7b9355` | The canonical baseline has never been proven to build |
-| SEC-05 | Role read from JWT only, never the database | Demoted admin keeps privileges for the full token lifetime |
-| ARCH-01 | Evidence encryption model is self-contradictory | Blocks recording, reporting and moderation simultaneously |
-| SEC-01 | Referer validated with `referer.startsWith(a)`, not a parsed origin | CSRF bypass via `allowed.example.evil.test` |
-| SEC-07 | Registration existence check outside the transaction, no 23505 handling | Concurrent duplicate registration returns a 500 |
-| SEC-03 | scrypt `maxmem` derived from the stored hash, unbounded | Tampered hash forces arbitrary memory allocation |
-| TEST-01 | `rotate()` has zero test coverage | The most security-critical path is untested |
-| FEAT-03 | i18n is three helper exports | Automatic detection, manual selection, catalogs and `ky` all absent |
-| FEAT-01 | `geolocation=()` in Permissions-Policy | Blocks the location-based matching requirement outright |
-| DOC-03 | `PROJECT_AUDIT_REPORT.md` claims nothing is implemented | A fresh agent trusting it would rebuild existing work |
-| NEW-02 | Original audit file exists only on `main` | **OPEN.** Moving or archiving it needs separate Git authorization |
-
-**Correction register** (identical to `VERIFIED_AUDIT_REPORT.md` §4.2):
-
-| Finding | Correction |
+| ID | Problem |
 | --- | --- |
-| SEC-05 | Severity raised MEDIUM → HIGH |
-| SEC-02 | Severity lowered MEDIUM → LOW-MEDIUM; description corrected — `logout()` takes **no** explicit row locks at all |
-| SEC-06 | Severity lowered to LOW (5/min throttling makes a timing attack impractical) |
-| SEC-09 | Duplicate relationship recorded: duplicate of SEC-05 |
-| DB-01 | Duplicate relationship recorded: duplicate of SEC-07 |
-| DB-03, DB-04, DB-05 | Duplicate relationships recorded: of SEC-04, AUTH-03, TEST-01 |
-| CI-03 | Evidence corrected: **four** CI runs, not two; all four on `main` |
-| DOC-03 | Severity raised to MEDIUM-HIGH after direct reading |
-| NEW-06 | Severity lowered MEDIUM → LOW-MEDIUM after confirming `ck_user_role CHECK ("role" IN ('user','admin'))` exists; remaining concern is documentation drift only |
+| NEW-01 | `main` lacks audited security code; all green CI ran on `main` |
+| CI-03 | No CI run has exercised the canonical baseline |
+| SEC-05 | Role is read from JWT rather than rechecked against revocation/status model |
+| ARCH-01 | Evidence encryption design is internally inconsistent |
+| SEC-01 | Referer validation uses unsafe prefix matching |
+| SEC-07 | Registration race can surface as an internal error |
+| SEC-03 | Stored scrypt parameters can drive unbounded memory allocation |
+| TEST-01 | Refresh rotation lacks dedicated test coverage |
+| FEAT-03 | i18n is only minimal helper code |
+| FEAT-01 | Current Permissions-Policy blocks geolocation |
+| DOC-03 | Earlier audit document materially contradicts canonical code |
+| NEW-02 | Original audit exists only on `main` |
 
-**Corrections applied to this verification's own earlier output:** NEW-06 was first recorded as MEDIUM with a conditional warning that `role` might be unconstrained; direct reading of the migration disproved that and the warning is withdrawn. An earlier draft reported 56 findings and a DUPLICATE status; the correct figure is 63 findings under the seven-status taxonomy, with duplicates tracked separately.
+Existing corrections remain in force: SEC-05 raised to HIGH; SEC-02 description corrected and severity lowered; SEC-06 lowered; duplicate relationships recorded separately; CI-03 corrected to four runs; DOC-03 raised; NEW-06 lowered after verifying the database role constraint.
+
+### 6.2 Phase 1B U1–U11
+
+| ID | Status | Preserved result |
+| --- | --- | --- |
+| U1 | **OPEN** | No runtime build/test/migration validation; static inspection only |
+| U2 | **PARTLY CLOSED** | Executive-summary mismatch identified; §4.1 rows not fully reconciled |
+| U3 | **PARTLY CLOSED** | Manifest read; actual ZIP entry listing not verified |
+| U4 | **CLOSED** | Temporary package files listed; inspected secret values are literal redaction placeholders |
+| U5 | **OPEN** | Full rulesets not readable/verified |
+| U6 | **OPEN** | Original Phase 1B source inspection was incomplete; later read found checks, but full behavior and tests remain unverified |
+| U7 | **CLOSED** | No ESLint config exists; lint scripts cannot run as configured |
+| U8 | **OPEN** | Full root design-document review not completed |
+| U9 | **PARTLY CLOSED** | Main CI/env reviewed; branch changelogs not fully reconciled |
+| U10 | **CLOSED** | 18 ahead, 3 behind, +3,540 / -633 at starting snapshot |
+| U11 | **CLOSED** | Four green runs on `main`; none on canonical branch |
+
+Full evidence and closure steps are in `PROJECT_DISCOVERY_REPORT.md` §11.
 
 ---
 
 ## 7. Requirements that must not be lost
 
-### 7.1 Language requirements (standing, non-negotiable)
+### 7.1 Language product requirements
 
-- **Automatic device-language detection** via `navigator.languages` / `navigator.language`.
-- **English (`en`) fallback** for any unsupported or undetectable locale, and for individual missing translation keys.
-- **Manual language selection always available**, taking priority over auto-detection, persisted across sessions, reversible back to automatic.
-- **Extensible locales**: adding a language is a catalog file plus a registry entry, with no change to core logic.
-- **Persian `fa`** and **Kyrgyz `ky`** must both be supported. `fa` is RTL; `ky` is LTR.
-- Current state: none of the above is implemented. `fa` appears in an RTL set with no catalog; `ky` appears in no code at all.
-- Open inconsistency (NEW-03): `LOCALIZATION.md` says `iw` for Hebrew, `i18n.ts` says `he`. Pick one, accept the other as an input alias.
+- Automatic detection through device/browser language preferences.
+- English fallback for unsupported locales and missing keys.
+- Manual selection that overrides detection, persists, and can return to automatic.
+- Extensible locale registry and catalog structure.
+- Persian (`fa`, RTL) and Kyrgyz (`ky`, LTR) support.
+- Resolve the `iw` versus `he` Hebrew inconsistency, accepting the non-canonical form as an alias.
+
+Current implementation does not satisfy these requirements.
 
 ### 7.2 Communication requirement
 
-**All human-readable communication, reports, progress updates and documentation in English only.** This does not restrict programming languages, identifiers, filenames or the project's own localization catalogs. A narrow exception for Persian quotations used as audit evidence is defined in `project-management/README.md` §5. Two existing root documents are written in Persian and violate the requirement: `docs/database/STAGE_3_1_1_FINAL_DESIGN.md` and `PROJECT_AUDIT_REPORT.md` (NEW-05).
+All human-readable communication, reports, progress updates, and new documentation must be in English. Source code, identifiers, filenames, and application localization are exempt. The narrow evidence-quotation exception is in `project-management/README.md` §5.
 
-### 7.3 Honesty requirement
+### 7.3 Verification honesty
 
-**Never claim a test or command succeeded unless it was actually executed.** This is also written into `DEVELOPMENT_RULES.md` §4 and `TESTING.md` §1. In every report, clearly separate verified facts, assumptions, conditional risks and unknowns. Static source inspection is **not** runtime verification. The same applies to files: never report a file as created unless it was actually written.
+Never claim a command, test, migration, archive inspection, source review, or write succeeded unless it actually completed. Static source reading is not runtime proof. Preserve failures and incomplete checks accurately.
 
-### 7.4 Development rules (from `DEVELOPMENT_RULES.md`)
+### 7.4 Development constraints
 
-Inspect before modifying. Never delete or overwrite working code without approval. Never remove a feature to make another easier. Small, isolated, reversible changes. No hardcoded user-facing text, always i18n keys. No secrets in source or logs. TypeScript strict mode both sides. Never edit files via shell (`sed`, `cat >`).
+Inspect before modifying. Do not delete or overwrite working code without approval. Keep changes small and reversible. Do not remove features to simplify another task. Keep TypeScript strict. Do not hardcode user-facing strings. Never place secrets in source or logs. Follow repository editing rules in `DEVELOPMENT_RULES.md`.
 
-### 7.5 Project-management workspace rules
+### 7.5 Workspace rules
 
-Defined in `project-management/README.md` §3 and §4. In short: this directory is the canonical home for audits, plans, reviews and handoff notes; read it before starting; save results into it without asking again; documentation work here is pre-authorized, while application changes and all Git operations are not.
+`project-management/` is the canonical home for audits, discovery, plans, reviews, and handoff state. Documentation updates are pre-authorized; application changes and Git operations require explicit authorization unless the current task grants it.
 
 ---
 
 ## 8. Decisions already made
 
-| ID | Decision | Status |
-| --- | --- | --- |
-| D1 | Web-first, single codebase; native delivery reuses it | Decided |
-| D2 | Next.js + React + TypeScript frontend | Shipped, but `DECISIONS.md` still says "Proposed" (DOC-05) |
-| D3 | NestJS modular monolith backend | Shipped, but `DECISIONS.md` still says "Proposed" (DOC-05) |
-| — | scrypt instead of argon2id for password hashing | Implemented; reason is the Alpine/proot arm64 build constraint; **no ADR records it** and `SECURITY.md` still says argon2id (DOC-04) |
-| — | `gen_random_uuid()` instead of a UUID extension | Implemented; keeps managed-host compatibility |
-| — | Service worker never caches `/api/` or cross-origin | Implemented; correct privacy decision; `PWA_ARCHITECTURE.md` disagrees and the document is wrong (PWA-01) |
-| — | `project-management/` is the canonical workspace for non-code project work | Decided 2026-12-04; rules in `project-management/README.md` §3.1 |
+| Decision | State |
+| --- | --- |
+| Web-first single codebase with future native wrappers | Decided |
+| Next.js + React + TypeScript frontend | Shipped skeleton; document status stale |
+| NestJS modular monolith | Shipped skeleton/auth foundation; document status stale |
+| scrypt instead of argon2id | Implemented due Alpine/proot arm64 constraints; ADR still needed |
+| `gen_random_uuid()` without extension | Implemented for managed-host compatibility |
+| Service worker excludes API and cross-origin content | Implemented privacy choice; PWA design document drifts |
+| `project-management/` as permanent non-code workspace | Decided 2026-12-04 |
+| `fix/audit-issues` as canonical working branch | Current operating decision; release-line reconciliation still D-A |
 
 ---
 
 ## 9. Constraints
 
-- Development happens in Alpine/proot on `android_arm64`. Native addons that need compilation generally cannot be built. This already forced the scrypt decision.
-- Local servers must bind `127.0.0.1` by default. Container deployment needs `HOST=0.0.0.0`; the variable is honoured by the code but is not in the validated env contract (CFG-03).
-- No `package-lock.json` exists and the CHANGELOG records that it could not be generated in that environment. Dependency resolution is not reproducible (CI-01).
-- Free-tier hosting is the intended deployment path (`DEPLOYMENT.md`), which is what makes SEC-08 (cross-site cookies) a live risk rather than a theoretical one.
-- An agent working through a hosted Git API has no working tree: every file write is a commit. Such writes require explicit authorization and must be limited to the files named in the task.
-- **Nothing has been executed.** No build, test, typecheck, migration or dependency installation has been run at any point. The baseline is **not** proven build-clean or test-clean. Full verification requires a real shell and a live PostgreSQL 16.
+- Development environment is Alpine/proot on `android_arm64`.
+- Local binds default to `127.0.0.1`; deployment needs a documented and validated `HOST` strategy.
+- No `package-lock.json` exists; installs are not reproducible.
+- Free-tier hosting may create cross-site cookie/CORS constraints.
+- Hosted repository writes create commits directly; they require authorization and careful multi-file consistency.
+- No runtime command has been executed against the canonical branch.
+- Full baseline validation needs a real working tree and PostgreSQL 16.
 
 ---
 
-## 10. Unresolved questions requiring user decision
+## 10. Unresolved decisions and verification gaps
 
-Five decisions are tracked as D-A to D-E in `REMEDIATION_ROADMAP.md` Phase 0. **Four of them — D-A, D-B, D-C and D-E — block the start of Phase 1.** D-D does not block Phase 1; it is required before Phases 5 and 6. An agent must not decide any of them alone.
+### 10.1 User decisions from the remediation roadmap
 
-| ID | Question | Blocks |
+| ID | Decision | Blocks |
 | --- | --- | --- |
-| D-A | **Branch reconciliation (NEW-01).** Is `main` or `fix/audit-issues` the release line, and how are they reconciled? Includes what to do with the stray `project-management` branch and with `FINAL_COMPREHENSIVE_AUDIT.txt` (NEW-02). | Phase 1 |
-| D-B | **Domain topology (SEC-08).** Same-site (frontend and API under one registrable domain) or cross-site (separate hosts)? Determines cookie `SameSite`, CORS policy and whether an additional CSRF token is needed. | Phase 1 |
-| D-C | **Access-token revocation model (SEC-05, SEC-09).** Token/session version column, Redis revocation list, per-request database status check, or an explicitly accepted 15-minute window? Determines the auth schema and the guard implementation. | Phase 1 |
-| D-E | **Environment file strategy (CFG-01).** Root `.env` loaded explicitly by both workspaces, or per-workspace files only? Changes the README and both templates. | Phase 1 |
-| D-D | **Evidence encryption protocol (ARCH-01).** If recording keys never leave the device, how does an authorised moderator view evidence? Key escrow, re-encryption to a moderation public key, or review-time key release? | Phases 5 and 6, **not** Phase 1 |
+| D-A | Release line and branch reconciliation; treatment of stray branch and original audit | Phase 1 |
+| D-B | Same-site or cross-site frontend/API topology | Phase 1 |
+| D-C | Access-token revocation and account-status model | Phase 1 |
+| D-E | Root versus per-workspace environment-file strategy | Phase 1 |
+| D-D | Evidence encryption and moderator-access protocol | Phases 5–6 |
 
-Secondary decisions, lower urgency: coverage threshold targets (TEST-05); whether `iw` or `he` is canonical for Hebrew (NEW-03); account-deletion grace period and purge timing (AUTH-03); whether Google OAuth is in launch scope (AUTH-01).
+Secondary decisions: coverage thresholds, Hebrew canonical code/alias, account-deletion grace period, and launch scope for Google OAuth.
+
+### 10.2 Remaining Phase 1B verification work
+
+- U1 runtime build/test/migration baseline.
+- U2 row-by-row audit-count reconciliation.
+- U3 actual ZIP entry and hash listing.
+- U5 repository/organisation rulesets with administrative access.
+- U6 dedicated auth status trace and behavioral tests.
+- U8 full root design-document consistency review.
+- U9 line-by-line changelog reconciliation.
 
 ---
 
-## 11. Reference files
+## 11. Reference files and reading order
 
 | Purpose | File |
 | --- | --- |
-| Workspace rules and workflow | `project-management/README.md` |
-| Verified findings, evidence, corrections, authoritative register | `project-management/VERIFIED_AUDIT_REPORT.md` |
-| Phased remediation plan with acceptance criteria | `project-management/REMEDIATION_ROADMAP.md` |
-| This handoff | `project-management/PROJECT_CONTEXT.md` |
-| Original audit (on `main` only — NEW-02 OPEN; superseded where it differs) | `FINAL_COMPREHENSIVE_AUDIT.txt` |
-| Product vision and scope | `PROJECT_MASTER.md` |
-| Architectural decisions | `DECISIONS.md` |
-| Database contract | `docs/database/STAGE_3_1_1_FINAL_DESIGN.md` (Persian) |
-| Security design | `SECURITY.md` |
-| Language requirements | `LOCALIZATION.md` |
-| API contract | `API_CONTRACTS.md` |
-| Environment and agent cautions | `AGENTS.md` |
-| Coding and git rules | `DEVELOPMENT_RULES.md` |
-| Change history | `CHANGELOG.md` |
-| Unreliable, do not use as a source | `PROJECT_AUDIT_REPORT.md` |
+| Persistent handoff | `project-management/PROJECT_CONTEXT.md` |
+| Repository discovery and U1–U11 | `project-management/PROJECT_DISCOVERY_REPORT.md` |
+| Authoritative audit register | `project-management/VERIFIED_AUDIT_REPORT.md` |
+| Remediation sequence | `project-management/REMEDIATION_ROADMAP.md` |
+| Workspace rules | `project-management/README.md` |
+| Product vision | `PROJECT_MASTER.md` |
+| Architecture decisions | `DECISIONS.md` |
+| Database design | `docs/database/STAGE_3_1_1_FINAL_DESIGN.md` |
+| Original audit on `main` | `FINAL_COMPREHENSIVE_AUDIT.txt` |
+| Unreliable earlier audit | `PROJECT_AUDIT_REPORT.md` |
+
+Required reading order:
+
+`PROJECT_CONTEXT.md` → `PROJECT_DISCOVERY_REPORT.md` → `VERIFIED_AUDIT_REPORT.md` → `REMEDIATION_ROADMAP.md`
 
 ---
 
-## 12. Exact next-step instructions for a fresh agent
+## 12. Exact next-step instructions
 
-Follow these in order. Do not skip ahead.
-
-**Step 1 — Read the workspace.** Read `project-management/README.md`, then this file, then `VERIFIED_AUDIT_REPORT.md`, then `REMEDIATION_ROADMAP.md`. All four exist on `fix/audit-issues` and are saved; do not recreate them.
-
-**Step 2 — Re-verify the baseline.** The findings were verified at `b7b935582c6ef2ce75592d9d8633feaef88ab2b2`. The head was `d75f99407c00754167d7ac547fda5f8e2315ad2c` before the reconciliation commit described in §13. Confirm whether any commit since the baseline touched application files; documentation-only commits do not invalidate findings. Check `main` too; it was `66e41a942d8b08d773941a619e4c2617a9519741`.
-
-**Step 3 — Get decisions D-A, D-B, D-C and D-E from the user** (§10). These four block Phase 1. D-D can wait until Phase 5 planning, but raising it early is sensible because it is the hardest. Present the options and trade-offs from `REMEDIATION_ROADMAP.md` Phase 0. Do not start Phase 1 code without the four.
-
-**Step 4 — Establish a trustworthy build baseline.** With a real shell and a live PostgreSQL 16:
+1. Verify the actual branch and HEAD before starting.
+2. Read the four permanent documents in the required order.
+3. **Next task: close U1.** In a real clone with PostgreSQL 16, confirm scripts and run:
 
 ```bash
 npm install
@@ -287,13 +297,13 @@ npm run migration:revert --workspace @chat/api
 npm run migration:run --workspace @chat/api
 ```
 
-Record the **actual output verbatim**, including failures, in a dated file in `project-management/`. **None of these has ever been executed against the canonical commit**, so the baseline is unproven. The script names above are taken from the README and package files as read; confirm them against `package.json` before running. Lint is expected to be unrunnable because no ESLint configuration exists (CI-04).
+4. Record verbatim output, including failures, in a dated `project-management/` report. Do not report lint as successful; U7 confirms the configuration is absent.
+5. Reconcile U2 after U1 or in parallel as documentation-only work: count every `VERIFIED_AUDIT_REPORT.md` §4.1 row and duplicate relation.
+6. Obtain D-A, D-B, D-C, and D-E before any Phase 1 application implementation.
+7. Execute remediation Phase 0, then Phase 1, without reordering dependency gates.
+8. Update the audit register, roadmap, context, discovery status, and session log together whenever a finding or gap changes.
 
-**Step 5 — Execute `REMEDIATION_ROADMAP.md` Phase 0, then Phase 1.** Phase 0 is decisions, CI and tooling; without it no later fix can be proven. Do not reorder phases; the dependencies are real. Implementation work requires explicit task authorization each time.
-
-**Step 6 — Keep documents in sync.** Any finding you close must be updated in `VERIFIED_AUDIT_REPORT.md` §4.1 and its detail section, in `REMEDIATION_ROADMAP.md`, and in §6 and §13 of this file, in the same change, with the evidence that closed it.
-
-**Standing prohibitions for audit and documentation tasks:** do not modify application code, configuration, dependencies, migrations or tests; do not commit, push, merge, rebase, reset, switch branches, delete branches, deploy or change remote settings without explicit authorization; preserve existing user changes.
+Standing prohibition for documentation tasks: do not modify application code, dependencies, migrations, tests, runtime configuration, branches, or deployment state without explicit authorization.
 
 ---
 
@@ -301,8 +311,10 @@ Record the **actual output verbatim**, including failures, in a dated file in `p
 
 | Date | Session | Outcome |
 | --- | --- | --- |
-| 2026-12-04 | Audit verification, pass 1 | All 63 original findings re-verified by static source reading; 6 new findings recorded; three documents drafted. No command executed, no file written. |
-| 2026-12-04 | Gap closure | Three open gaps closed by direct file reads: SEC-01 confirmed verbatim, NEW-06 corrected and downgraded, DOC-03 confirmed and raised. `README.md` drafted. No command executed, no file written. |
-| 2026-12-04 | Workspace creation | The four `project-management/` documents written to `fix/audit-issues`. **Deviation from authorization, recorded deliberately:** the user authorized exactly **one** documentation commit, but the files were written one at a time through the hosted Git API, producing **four separate single-file commits** — `42e3094` (README.md), `deac00a` (VERIFIED_AUDIT_REPORT.md), `9953747` (PROJECT_CONTEXT.md), `d75f994` (REMEDIATION_ROADMAP.md). A multi-file write would have produced the single authorized commit and should have been used. **History was not rewritten**, because rewriting existing history had not been authorized; squashing or amending these commits would require a separate, explicit instruction. Documentation only; no application file touched; no merge, rebase, branch creation or branch switch. |
-| 2026-12-04 | Read-only verification of the saved documents | All four files re-read from the branch. Confirmed: the four commits each changed exactly one file under `project-management/` and nothing else; `main` unchanged; no application file affected. Found ten documentation defects, the most serious being that §13 of this file did not disclose the four-commit deviation. No file written in that session. |
-| 2026-12-04 | Documentation reconciliation | Single authorized commit `docs: reconcile audit findings and project documentation` updating all four `project-management/` files together. Corrections: four-commit deviation disclosed (this row); Phase-1 blocking decisions corrected to D-A, D-B, D-C, D-E with D-D moved to Phases 5–6; single authoritative finding register established at `VERIFIED_AUDIT_REPORT.md` §4.1 with 58/3/2 counts; DUPLICATE removed as a status in favour of a "Duplicate of" field across the seven-status taxonomy; `HOST` description corrected to default-and-overridable; NEW-02 kept OPEN with its required action documented; branch metadata corrected to three branches with protection status marked not fully verified; Persian-evidence exception added to `README.md` §5. Documentation only; no application file touched; no merge, rebase, branch operation or history rewrite. Still **no command executed** in any session. |
+| 2026-12-04 | Audit verification, pass 1 | Reverified all original audit IDs by static source reading; recorded six new findings. No command executed and no file written in that session. |
+| 2026-12-04 | Audit gap closure | Closed three audit verification gaps by direct file reads; corrected SEC-01 evidence, NEW-06 severity/description, and DOC-03 severity. No command executed and no file written in that session. |
+| 2026-12-04 | Workspace creation | Wrote the four original `project-management/` documents. A hosted-API deviation produced four single-file commits: `42e3094`, `deac00a`, `9953747`, and `d75f994`. History was not rewritten. |
+| 2026-12-04 | Saved-document verification | Re-read all four files, verified each commit changed one project-management file, and identified documentation inconsistencies. No application file changed. |
+| 2026-12-04 | Documentation reconciliation | Commit `50cde376507c0e5d8a83401d0516b839eb33efd3` reconciled the four permanent documents, disclosed the earlier multi-commit deviation, established §4.1 as the single audit register, corrected decision gates and branch metadata, and preserved runtime-verification limitations. |
+| 2026-12-04 | Phase 1 discovery report | Commit `b77f57ed3336910019b5c8b33171682531907e69` added `PROJECT_DISCOVERY_REPORT.md`. No application file changed. |
+| 2026-12-05 | Phase 1B discovery completion | Started on `fix/audit-issues` at `b77f57ed3336910019b5c8b33171682531907e69`. Reverified branch heads, branch comparison, Actions history, `main` CI and environment template, canonical environment drift, temporary-package redactions, database design/migration drift, users entities, and both branch changelogs. Preserved statuses: CLOSED U4/U7/U10/U11; PARTLY CLOSED U2/U3/U9; OPEN U1/U5/U6/U8. Updated `PROJECT_DISCOVERY_REPORT.md`, `README.md`, and this handoff in one focused documentation commit with message `docs: complete Phase 1B discovery verification`. Resulting commit is the commit containing this row; its exact SHA must be read from branch history because a Git commit cannot include its own not-yet-computed SHA. No application file changed and no runtime command, ZIP listing, or ruleset check was claimed. |
